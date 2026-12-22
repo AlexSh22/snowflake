@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { graph, ideas, route, stopped, type Route } from '../src/route.ts';
 import type { SkiMap, Way } from '../src/types.ts';
 
@@ -59,4 +60,12 @@ test('a large resort is fast enough', () => {
 });
 test('closed lifts are avoided', () => {
   assert.equal(route(graph(map, 'black', ['Gondola']), { lat: 46, lng: 7 }, { lat: 46.02, lng: 7 }), 'no-way');
+});
+test('the real Gudauri map connects', () => {
+  const real: SkiMap = JSON.parse(readFileSync(new URL('../public/maps/gudauri.json', import.meta.url), 'utf8'));
+  const at = (name: string, end: number) => { const [lat, lng] = real.ways.find((x) => x.level === 'lift' && x.name === name)!.line.at(end)!; return { lat, lng }; };
+  for (const top of ['Sadzele', 'Kudebi', 'Khada', 'Firni', 'Kobi 1', 'Kobi 2']) {
+    ok(route(graph(real, 'red'), at('Pirveli', 0), at(top, -1)));
+    assert.ok(typeof route(graph(real, 'black'), at(top, -1), at('Pirveli', 0)) === 'object', `down from ${top}`);
+  }
 });

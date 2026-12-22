@@ -9,7 +9,8 @@ const RANK: Record<Level, number> = { easy: 0, blue: 1, red: 2, black: 3, other:
 /** Cautious averages in metres per second, including short stops. */
 const SPEED: Record<Level, number> = { easy: 3, blue: 5, red: 5, black: 4, other: 4 };
 const LIFT_SPEED = 3, LIFT_WAIT = 240, WALK = 0.8;
-const JOIN = 60, SNAP = 150, SPACING = 40;
+// Lift stations are often drawn well away from the runs that serve them.
+const JOIN = 60, JOIN_LIFT = 150, SNAP = 150, SPACING = 40;
 
 type Edge = { to: number; sec: number; way: number };
 export type Graph = { map: SkiMap; at: Place[]; out: Edge[][]; ways: Way[]; cells: Map<string, number[]>; size: [number, number] };
@@ -77,7 +78,7 @@ export function graph(map: SkiMap, max: MaxLevel, closed: string[] = []): Graph 
   // Runs often stop a few metres short of the lift: allow a short walk between them.
   for (const { n, way } of ends) {
     const seen = new Set([way]);
-    for (const near of around(g, g.at[n], JOIN)) {
+    for (const near of around(g, g.at[n], g.ways[way].level === 'lift' ? JOIN_LIFT : JOIN)) {
       if (near.n === n) continue;
       const fresh = [...(owner.get(near.n) ?? [])].filter((x) => !seen.has(x));
       if (!fresh.length) continue;

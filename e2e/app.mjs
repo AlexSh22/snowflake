@@ -74,7 +74,7 @@ await context.route((url) => url.origin !== new URL(home).origin && url.protocol
   const { host } = new URL(route.request().url());
   asked.push(host);
   if (host === 'nominatim.openstreetmap.org')
-    return route.fulfill({ json: [{ name: 'הר הבדיקה', display_name: 'הר הבדיקה, Test Valley, Testland', lat: String(base.lat), lon: String(base.lng) }] });
+    return route.fulfill({ json: [{ name: 'הר הבדיקה', display_name: 'הר הבדיקה, Test Valley, Testland', lat: String(base.lat + 0.0001), lon: String(base.lng) }] });
   if (host.includes('overpass')) return route.fulfill({ json: resort });
   if (host === 'api.open-meteo.com') return route.fulfill({ json: forecast });
   if (!backend || host !== new URL(backend).host) errors.push(`unexpected request to ${host}`);
@@ -145,8 +145,8 @@ try {
     assert.equal(await page.getByRole('tab').count(), tabs.length);
     await shot('1-start');
   });
-  const drawn = async (name) => {
-    await until('the map is saved', async () => { const m = (await saved())?.map; return m?.name === name && m.ways.length === 4; });
+  const drawn = async (name, ways = (n) => n === 4) => {
+    await until('the map is saved', async () => { const m = (await saved())?.map; return m?.name === name && ways(m.ways.length); });
     await until('the map is drawn', async () => (await shapes()) >= 4);
   };
   await step('find a place by name', async () => {
@@ -161,8 +161,10 @@ try {
   });
   await step('choose Gudauri from the list', async () => {
     await button('בחירת אתר סקי').first().click();
+    const before = asked.length;
     await button(/גודאורי/).first().click();
-    await drawn('גודאורי');
+    await drawn('גודאורי', (n) => n > 40);
+    assert.equal(asked.slice(before).filter((h) => /overpass|nominatim|githubusercontent/.test(h)).length, 0, 'Gudauri is built in');
     await shot('2-map');
   });
   await step('where am I', async () => {
@@ -187,7 +189,7 @@ try {
     await until('the map is drawn', async () => (await shapes()) >= 4);
     const d = await saved();
     assert.equal(d.pins.length, 1);
-    assert.equal(d.map.ways.length, 4);
+    assert.ok(d.map.ways.length > 40);
     assert.equal(asked.slice(before).filter((h) => /overpass|nominatim/.test(h)).length, 0, 'the saved map is not downloaded again');
     await shot('5-reloaded');
   });

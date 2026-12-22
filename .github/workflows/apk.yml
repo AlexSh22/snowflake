@@ -2,7 +2,7 @@ name: Build APK
 on:
   push:
     branches: [main, android-test-app]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', 'public/maps/**']
   workflow_dispatch:
 permissions:
   contents: write

@@ -4,6 +4,7 @@ import { bearing, compass } from '../analyse';
 import { cloud } from '../cloud';
 import type { Member, SharedPin } from '../cloud-types';
 import { MapView, type Mark } from '../MapView';
+import { getMap } from '../maps';
 import * as osm from '../osm';
 import * as recorder from '../recorder';
 import { findResorts, resortsNear, type Resort } from '../resorts';
@@ -49,7 +50,7 @@ function SkiMapSheet({ open, start, onClose }: { open: boolean; start: Site | nu
   const download = (site: Site) => void job(`מוריד את המפה: ${site.name}. זה יכול לקחת דקה.`, async () => {
     const kept = map ? ' המפה הקודמת נשארה.' : '';
     let m;
-    try { m = await osm.download(site.name, { lat: site.lat, lng: site.lng }); } catch (e) {
+    try { m = await getMap(site.name, { lat: site.lat, lng: site.lng }); } catch (e) {
       console.warn(e);
       return `המפה לא ירדה. בדקו את החיבור לאינטרנט ונסו שוב.${kept}`;
     }
