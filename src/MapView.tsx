@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type HostInstance } from 'react-native';
+import { Image, Linking, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type HostInstance } from 'react-native';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { project, unproject } from './osm';
+import { reliefBox } from './relief';
 import type { Level, PinKind, Place, Point, SkiMap } from './types';
 import { useSweep } from './motion';
 import { avatarColor, C, Icon, ICON, web, type IconName } from './ui';
@@ -18,6 +19,9 @@ const ORDER: (Level | 'lift')[] = ['lift', 'other', 'easy', 'blue', 'red', 'blac
 export const MARK_COLOR: Record<Mark['kind'], string> = { meet: '#0A56C4', food: '#8A4B00', run: '#1F7A37', park: '#334155', warn: '#C81B2A', photo: '#6B2FA0', member: '#0B6E75' };
 const ROUTE = '#C2006B';
 const WAY = '#FFB300';
+const MOUNTAINS = require('../assets/relief-gudauri.jpg');
+/** The picture is laid out at this width and then only scaled, so moving the map does not draw it again. */
+const LAID = 1231;
 const MAX = 3;
 const NAMES_FROM = 0.07;
 
@@ -211,6 +215,7 @@ export function MapView({ map, marks, route, way, closed, me, focus, placing, st
   if (!base && first) setBase({ lat: first.lat, lng: first.lng });
 
   const built = useMemo(() => build(map, closed), [map, closed]);
+  const ground = useMemo(() => (base ? reliefBox(base) : null), [base]);
   const line = useMemo(() => {
     if (!base) return [];
     return simplify(route.filter((p) => p.acc == null || p.acc <= 30).map((p) => project(base, p)), 3);
@@ -367,6 +372,10 @@ export function MapView({ map, marks, route, way, closed, me, focus, placing, st
         onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) { setSize({ w, h }); measure(); } }}>
         {!!c && hasSize && (
           <>
+            {!!ground && (
+              <Image source={MOUNTAINS} fadeDuration={0} resizeMode="stretch" testID="mountains" accessible={false}
+                style={[v.ground, { height: (LAID * ground.height) / ground.width, transform: [{ translateX: ground.x * c.s + c.x }, { translateY: ground.y * c.s + c.y }, { scale: (ground.width * c.s) / LAID }] }]} />
+            )}
             <Svg width={size.w} height={size.h} style={v.canvas} pointerEvents="none">
               <G transform={`translate(${c.x} ${c.y}) scale(${c.s})`}>
                 <Runs built={built} s={c.s} step={step} />
@@ -406,6 +415,7 @@ const v = StyleSheet.create({
   // The app is right to left; map positions are always measured from the left.
   box: { flex: 1, direction: 'ltr', overflow: 'hidden', backgroundColor: '#F4F7FA' },
   fill: { flex: 1, overflow: 'hidden', ...(web ? ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object) : null) },
+  ground: { position: 'absolute', left: 0, top: 0, width: LAID, transformOrigin: '0 0', pointerEvents: 'none' },
   canvas: { position: 'absolute', left: 0, top: 0 },
   layer: { position: 'absolute', left: 0, top: 0, width: 1, height: 1, overflow: 'visible' },
   // On the web 'box-none' works only from a style sheet.

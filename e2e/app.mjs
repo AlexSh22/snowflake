@@ -233,12 +233,17 @@ try {
     await button(/גודאורי/).first().click();
     await drawn('גודאורי', (n) => n > 40);
     assert.equal(asked.slice(before).filter((h) => /overpass|nominatim|githubusercontent/.test(h)).length, 0, 'Gudauri is built in');
+    await until('the mountains are drawn', () => page.evaluate(() => { const e = document.querySelector('[data-testid=mountains]'); const i = e?.querySelector('img') ?? e; return i?.naturalWidth > 1000 && e.getBoundingClientRect().height > 600; }));
     await shot('2-map');
   });
   await step('where am I', async () => {
     await button('איפה אני').click();
     await page.waitForTimeout(1000);
     await shot('3-here');
+    for (let i = 0; i < 4; i++) await button('הגדלה').click();
+    await page.waitForTimeout(400);
+    await shot('3-close');
+    await button('הצגת כל המפה').click();
   });
   await step('add a point', async () => {
     await button('נקודה חדשה').click();

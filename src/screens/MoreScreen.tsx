@@ -246,7 +246,7 @@ export const SettingsScreen = () => page('settings', (
     )}
     <View style={u.card}>
       <Text style={u.h2}>על האפליקציה</Text>
-      <Text style={u.text}>אפליקציה פרטית לטיולי סקי עם חברים. המפה מגיעה מ-OpenStreetMap והתחזית מ-Open-Meteo. האפליקציה לא מיועדת לבטיחות או לניווט מחוץ למסלולים.</Text>
+      <Text style={u.text}>אפליקציה פרטית לטיולי סקי עם חברים. המפה מגיעה מ-OpenStreetMap, גובה ההרים מ-NASA SRTM והתחזית מ-Open-Meteo. האפליקציה לא מיועדת לבטיחות או לניווט מחוץ למסלולים.</Text>
       <Button label="הגרסה האחרונה" icon="download" onPress={() => void Linking.openURL('https://github.com/AlexSh22/snowflake/releases/latest')} />
     </View>
   </>

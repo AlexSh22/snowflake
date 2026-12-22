@@ -48,6 +48,7 @@
     "e2e": "node --experimental-strip-types e2e/app.mjs",
     "check-cloud": "node --experimental-strip-types scripts/check-cloud.ts",
     "check-map": "node --experimental-strip-types scripts/check-map.ts",
+    "relief": "node --experimental-strip-types scripts/make-relief.ts",
     "fetch-maps": "node --experimental-strip-types scripts/fetch-maps.ts"
   },
   "private": true
