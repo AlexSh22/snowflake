@@ -109,7 +109,7 @@ type Row<T> = T & Named;
 const NAME = 'user_id, profiles(name, color)';
 type PinRow = Row<{ id: string; t: number; kind: PinKind; note: string; lat: number; lng: number }>;
 type PhotoRow = Row<{ id: string; t: number; path: string; thumb: string | null; lat: number | null; lng: number | null; alt: number | null }>;
-type DayRow = { user_id: string; day: string; km: number; down: number; runs: number };
+type DayRow = { user_id: string; day: string; km: number; down: number; runs: number; first_lift: number | null; rest: number | null; top: number | null };
 const kept = new Map<string, { version: string; me: string; members: Named[]; pins: PinRow[]; photos: PhotoRow[]; days: DayRow[] }>();
 /** The server gives at most 1000 rows at a time. */
 async function allPhotos(group: string) {
@@ -226,7 +226,7 @@ export const cloud: Cloud = {
       const [m, pi, da, ph] = await Promise.all([
         from('group_members', NAME).order('joined_at'),
         from('pins', `id, t, kind, note, lat, lng, ${NAME}`).order('t', { ascending: false }).limit(500),
-        from('day_stats', 'user_id, day, km, down, runs').order('day', { ascending: false }).limit(1000),
+        from('day_stats', 'user_id, day, km, down, runs, first_lift, rest, top').order('day', { ascending: false }).limit(1000),
         allPhotos(group),
       ]);
       items = {
@@ -253,7 +253,7 @@ export const cloud: Cloud = {
         const url = link(p.path);
         return url ? [{ id: p.id, t: p.t, url, thumb: (p.thumb && link(p.thumb)) || url, lat: p.lat, lng: p.lng, alt: p.alt, ...who(p) }] : [];
       }),
-      days: days.map((d) => ({ day: d.day, km: d.km, down: d.down, runs: d.runs, ...who(d) })),
+      days: days.map((d) => ({ day: d.day, km: d.km, down: d.down, runs: d.runs, firstLift: d.first_lift, rest: d.rest, top: d.top, ...who(d) })),
     };
   }),
 
@@ -330,7 +330,7 @@ export const cloud: Cloud = {
   shareDay: safe(async (group, d) => {
     await myId();
     check(await db().from('day_stats').upsert(
-      { group_id: group, day: d.day, km: d.km, down: d.down, runs: Math.round(d.runs) },
+      { group_id: group, day: d.day, km: d.km, down: d.down, runs: Math.round(d.runs), first_lift: d.firstLift ?? null, rest: d.rest == null ? null : Math.min(1440, Math.round(d.rest)), top: d.top == null ? null : Math.max(-500, Math.min(9000, Math.round(d.top))) },
       { onConflict: 'group_id,user_id,day' },
     ));
   }),

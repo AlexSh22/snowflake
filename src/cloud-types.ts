@@ -11,7 +11,7 @@ export type Member = { id: string; name: string; color: number; me: boolean; las
 export type SharedPin = Omit<Pin, 'id'> & { id: string; by: string; mine: boolean };
 export type SharedPhoto = { id: string; by: string; mine: boolean; t: number; url: string; /** A small preview; the full picture when there is none. */ thumb: string; lat: number | null; lng: number | null; alt: number | null };
 /** One person's day in a trip. `day` is a local date, YYYY-MM-DD. Speed is left out on purpose. */
-export type DayStats = { day: string; km: number; down: number; runs: number };
+export type DayStats = { day: string; km: number; down: number; runs: number; /** Minutes after midnight. */ firstLift?: number | null; /** Minutes. */ rest?: number | null; top?: number | null };
 export type SharedDay = DayStats & { by: string; mine: boolean };
 export type Shared = { members: Member[]; pins: SharedPin[]; photos: SharedPhoto[]; days: SharedDay[] };
 

@@ -10,6 +10,8 @@ import { MapScreen } from './src/screens/MapScreen';
 import { Drawer } from './src/screens/Drawer';
 import { EmergencyScreen, PackingScreen, SettingsScreen, WeatherScreen } from './src/screens/MoreScreen';
 import { Replay } from './src/screens/Replay';
+import { Story } from './src/screens/Story';
+import { Studio } from './src/screens/Studio';
 import { ShareSheet } from './src/screens/ShareSheet';
 import { Welcome } from './src/screens/Welcome';
 import { PhotoSheet } from './src/screens/PhotoSheet';
@@ -96,6 +98,8 @@ function Main() {
         })}
       </View>
       <PhotoSheet />
+      <Story />
+      <Studio />
       <ShareSheet />
       <Replay />
       <Drawer open={menu} onClose={() => setMenu(false)} />

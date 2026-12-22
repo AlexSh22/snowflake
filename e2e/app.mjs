@@ -1,7 +1,7 @@
 // Drives the exported web app (npm run build:web) in Chromium. The map and weather services are mocked.
 // CHROMIUM_PATH picks another browser. Screenshots go to e2e/out.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +75,7 @@ page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text
 // A pretend Supabase with one trip, for builds that have a backend. No real one is ever contacted.
 const me = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', is_anonymous: true, user_metadata: {} };
 const trip = { id: '00000000-0000-4000-8000-0000000000aa', name: 'גודאורי 2026', code: 'ABCD234567' };
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tbilisi' }).format(new Date());
 let joined = false, erased = false;
 const positions = [], rows = [], files = new Map();
 let offline = false;
@@ -119,7 +120,7 @@ function supabase(route) {
     if (request.method() === 'DELETE') erased = true;
     return answer(request.method() === 'GET' ? [{ user_id: 'other', lat: base.lat + 0.004, lng: base.lng + 0.004, t: Date.now() - 120000 }] : []);
   }
-  if (path.endsWith('/day_stats')) return answer([{ user_id: me.id, day: '2026-12-22', km: 18.4, down: 3120, runs: 9 }, { user_id: 'other', day: '2026-12-22', km: 22.1, down: 2750, runs: 11 }]);
+  if (path.endsWith('/day_stats')) return answer([{ user_id: me.id, day: today, km: 18.4, down: 3120, runs: 9, first_lift: 545, rest: 35, top: 3200 }, { user_id: 'other', day: today, km: 22.1, down: 2750, runs: 11, first_lift: 530, rest: 80, top: 3100 }]);
   if (path.endsWith('/group_members')) return answer([{ user_id: me.id, profiles: { name: me.user_metadata.name, color: me.user_metadata.color } }, { user_id: 'other', profiles: { name: 'דנה', color: 5 } }]);
   return answer([]);
 }
@@ -417,6 +418,66 @@ try {
     await until('the map asks for the place', async () => (await text()).includes('איפה צולמה התמונה'));
     await page.mouse.click(195, 380);
     await until('the place is saved', async () => (await saved()).photos.some((p) => new Date(p.t).getDate() === 18 && p.lat != null));
+  });
+  await step('the day as a story', async () => {
+    await tab('הקלטה');
+    await button('סיפור').click();
+    await button('הבא').waitFor();
+    const seen = [];
+    for (let i = 0; i < 10 && !(await button('הטפט של היום').count()); i++) {
+      await page.waitForTimeout(i === 1 ? 3600 : 900);
+      seen.push(await text());
+      await shot(`10-story-${i + 1}`);
+      await button('הבא').click();
+    }
+    const all = seen.join('\n');
+    assert.ok(all.includes('גודאורי') && all.includes('מטר ירידה') && all.includes('°') && all.includes('הפרסים של היום') && all.includes('דנה'), all.slice(0, 600));
+    assert.ok(all.includes('כבר ב-08:50'), 'the first lift award');
+    await page.waitForTimeout(700);
+    await shot('10-story-end');
+    await button('לראות שוב').click();
+    await button('הבא').waitFor();
+    await until('pages move by themselves', async () => (await page.getByLabel(/^עמוד [2-9] מתוך/).count()) > 0, 8000);
+    const where = () => page.getByLabel(/^עמוד \d+ מתוך/).getAttribute('aria-label');
+    const box = await button('הבא').boundingBox();
+    await page.mouse.move(box.x + 60, box.y + 200);
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    const held = await where();
+    await page.waitForTimeout(5600);
+    assert.equal(await where(), held, 'holding a page stops it');
+    await page.mouse.up();
+    await fits('the story');
+    await button('סגירת הסיכום').click();
+  });
+  await step('the day as a wallpaper', async () => {
+    await tab('תמונות');
+    await button('טפט').click();
+    const card = (h) => until('the wallpaper is drawn', () => page.getByTestId('card').evaluate((i, x) => i.naturalWidth === 1080 && i.naturalHeight === x, h).catch(() => false), 15000);
+    await card(2400);
+    await page.waitForTimeout(500);
+    await shot('11-wall-collage');
+    await fits('the wallpaper window');
+    const [file] = await Promise.all([page.waitForEvent('download'), button('הורדה').click()]);
+    const jpg = readFileSync(await file.path());
+    writeFileSync(join(out, '11-saved-collage.jpg'), jpg);
+    assert.ok(jpg.length > 60000 && jpg[0] === 0xff, `${jpg.length} bytes`);
+    for (const [name, id] of [['תמונה', 'photo'], ['המסלול', 'route']]) {
+      await page.getByText(name, { exact: true }).click();
+      await page.waitForTimeout(700);
+      await card(2400);
+      const [f] = await Promise.all([page.waitForEvent('download'), button('הורדה').click()]);
+      writeFileSync(join(out, `11-saved-${id}.jpg`), readFileSync(await f.path()));
+    }
+    await page.getByText('סטורי', { exact: true }).click();
+    await card(1920);
+    await shot('11-wall-story');
+    await button('שיתוף').last().click();
+    await button('שיתוף או שמירה').waitFor();
+    await page.waitForTimeout(500);
+    await shot('11-wall-share');
+    await button('סגירה').first().click();
+    await page.waitForTimeout(600);
   });
   await step('the storage meter', async () => {
     await menu('הגדרות');

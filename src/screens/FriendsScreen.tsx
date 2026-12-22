@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bars } from '../Charts';
 import { cloud } from '../cloud';
+import { highlights } from '../day';
 import { Flake } from '../Scene';
 import { ask, Avatar, avatarColor, Button, C, Chip, Item, Toggle, u, when } from '../ui';
 import { ago, dayOf, daySum, useApp } from './app';
@@ -32,7 +33,8 @@ function Days() {
     const today = dayOf(Date.now());
     const sum = daySum(trips, today, map);
     if (!sum) return ask('אין הקלטה מהיום', 'הקליטו את היום בלשונית "הקלטה" ואז שתפו אותו.');
-    void act('שיתוף היום נכשל', () => cloud.shareDay(group!.id, { day: today, km: Math.round(sum.km * 100) / 100, down: Math.round(sum.down), runs: sum.runs }));
+    const h = highlights(sum.points, sum.legs);
+    void act('שיתוף היום נכשל', () => cloud.shareDay(group!.id, { day: today, km: Math.round(sum.km * 100) / 100, down: Math.round(sum.down), runs: sum.runs, firstLift: h.firstLift, rest: h.rest, top: h.top }));
   };
   const color = (name: string) => avatarColor(shared?.members.find((m) => m.name === name)?.color ?? 7);
   const text = MEASURES.find(([m]) => m === measure)![2];
@@ -52,7 +54,7 @@ function Days() {
       )}
       {!days.length && <Text style={u.text}>עוד לא שותפו ימים.</Text>}
       <Button label="שיתוף היום שלי" onPress={share} busy={loading} />
-      <Text style={u.text}>נשלחים רק מספר הירידות, הגובה והמרחק. לחיצה נוספת מעדכנת את הסיכום.</Text>
+      <Text style={u.text}>נשלחים מספר הירידות, הגובה, המרחק, שעת הרכבל הראשון ואורך ההפסקה, בשביל הפרסים בסיכום היום. לחיצה נוספת מעדכנת את הסיכום.</Text>
     </View>
   );
 }

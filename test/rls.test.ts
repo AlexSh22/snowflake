@@ -135,7 +135,7 @@ test('no direct way into a trip, and no writing as someone else', async () => {
     await db.exec('revoke insert, update on public.pins, public.positions, public.day_stats from authenticated');
     await db.exec(`grant insert (group_id, t, kind, note, lat, lng) on public.pins to authenticated;
       grant insert (group_id, t, lat, lng), update (group_id, t, lat, lng) on public.positions to authenticated;
-      grant insert (group_id, day, km, down, runs), update (group_id, day, km, down, runs) on public.day_stats to authenticated;`);
+      grant insert (group_id, day, km, down, runs, first_lift, rest, top), update (group_id, day, km, down, runs, first_lift, rest, top) on public.day_stats to authenticated;`);
   }
 });
 
@@ -306,4 +306,13 @@ test('photo previews, the storage meter, and a quiet album', async () => {
   await db.query(`insert into storage.objects (bucket_id, name, metadata) values ('photos', $1, '{"size": 1500}'), ('other', 'x', '{"size": 9}')`, [file(1)]);
   assert.equal((await used(eve)) - start, 1500);
   await assert.rejects(as('anon', '', 'select storage_used()'), /permission denied/);
+});
+
+test('day details for the awards are optional and checked', async () => {
+  const g = await create(ann);
+  const add = (day: string, extra: string, values: string) => user(ann, `insert into day_stats (group_id, day, km, down, runs${extra}) values ($1, '${day}', 1, 1, 1${values})`, [g.id]);
+  await add('2026-12-23', '', '');
+  await add('2026-12-24', ', first_lift, rest, top', ', 545, 40, 3200');
+  await user(ann, `update day_stats set rest = 50 where day = '2026-12-24'`);
+  for (const bad of [', 1440, 1, 1', ', 1, -1, 1', ', 1, 1, 20000']) await assert.rejects(add('2026-12-25', ', first_lift, rest, top', bad), /check constraint/);
 });

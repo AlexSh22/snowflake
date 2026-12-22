@@ -4,6 +4,7 @@ import type { SharedPhoto } from '../cloud-types';
 import type { Photo, SkiMap } from '../types';
 import { ask, Button, C, Chip, u, web, when } from '../ui';
 import { dayOf, useApp, type OpenPhoto } from './app';
+import { DayCard } from './DayCard';
 import { bringIn, pick, type Imported } from './import';
 import { LocalImage, placeText } from './PhotoSheet';
 import { useFriends } from './trip-cloud';
@@ -99,6 +100,7 @@ export function PhotosScreen() {
       <Button label="צילום עם מיקום" kind={album && group ? 'plain' : 'go'} onPress={camera} disabled={busy} />
       <Button label={step || 'הוספה מהגלריה'} icon="image" onPress={fromGallery} busy={!!step} disabled={busy} />
       <Uploads />
+      <DayCard />
       {group && (
         <View style={u.chips}>
           <Chip label="שלי" on={!album} onPress={() => setAlbum(false)} />

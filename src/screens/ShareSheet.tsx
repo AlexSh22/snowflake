@@ -11,6 +11,7 @@ import { useApp } from './app';
 export type Shareable =
   | { type: 'photo'; uri: string; title: string; detail: string }
   | { type: 'day'; card: DayCard }
+  | { type: 'picture'; uri: string; title: string; message: string }
   | { type: 'text'; title: string; text: string };
 const NAME: Record<Target, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', facebook: 'Facebook' };
 const COLOR: Record<Target, string> = { whatsapp: '#0B7A43', instagram: '#A3156B', facebook: '#1456B8' };
@@ -44,9 +45,10 @@ export function ShareSheet() {
   }, [sharing, photo, details]);
   if (!sharing) return null;
   const close = () => setSharing(null);
-  const plain = sharing.type === 'photo' && !details;
+  const plain = sharing.type === 'picture' || (sharing.type === 'photo' && !details);
+  const file0 = sharing.type === 'picture' || sharing.type === 'photo' ? sharing.uri : null;
   const ready = sharing.type === 'text' || plain || !!picture;
-  const message = sharing.type === 'day' ? `יום הסקי שלנו ב${sharing.card.place} ❄️` : sharing.type === 'photo' ? [sharing.title, sharing.detail].filter(Boolean).join('\n') : sharing.text;
+  const message = sharing.type === 'day' ? `יום הסקי שלנו ב${sharing.card.place} ❄️` : sharing.type === 'photo' ? [sharing.title, sharing.detail].filter(Boolean).join('\n') : sharing.type === 'picture' ? sharing.message : sharing.text;
 
   const send = async (where: Target | 'more') => {
     setBusy(where);
@@ -56,7 +58,7 @@ export function ShareSheet() {
         if (where === 'whatsapp') await textTo('whatsapp', sharing.text);
         else if ((await shareMessage(sharing.text)) === 'copied') { setNote('הטקסט הועתק. הדביקו אותו בהודעה.'); return; }
       } else {
-        const file = plain ? uri! : await card.current!.toFile();
+        const file = plain ? file0! : await card.current!.toFile();
         if (where === 'more') await pictureAnywhere(file);
         else if ((await pictureTo(where, file, message)) === 'missing') { setNote(`${NAME[where]} לא מותקנת בטלפון. אפשר לבחור "אפליקציה אחרת".`); return; }
       }
@@ -75,10 +77,10 @@ export function ShareSheet() {
   const room = Math.min(width - 68, 300);
   return (
     <Sheet open onClose={close}>
-      <Text style={u.title}>{sharing.type === 'text' ? sharing.title : sharing.type === 'day' ? 'שיתוף היום' : 'שיתוף התמונה'}</Text>
+      <Text style={u.title}>{sharing.type === 'text' || sharing.type === 'picture' ? sharing.title : sharing.type === 'day' ? 'שיתוף היום' : 'שיתוף התמונה'}</Text>
       {sharing.type === 'text' && <Text selectable style={s.text}>{sharing.text}</Text>}
       {picture && <View style={s.frame}><PictureView ref={card} picture={picture} width={Math.min(room, (340 * picture.width) / picture.height)} /></View>}
-      {plain && <Image source={{ uri: uri! }} style={s.photo} resizeMode="contain" />}
+      {plain && <Image source={{ uri: file0! }} style={s.photo} resizeMode="contain" />}
       {sharing.type === 'photo' && (
         <View style={s.option}><Text style={[u.itemTitle, { flex: 1 }]}>פרטים על התמונה</Text><Toggle label="פרטים על התמונה" on={details} onChange={setDetails} /></View>
       )}

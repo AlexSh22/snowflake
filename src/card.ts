@@ -6,20 +6,20 @@ export type DayCard = { place: string; date: string; name?: string; runs: number
 export type PhotoCard = { href: string; width: number; height: number; title: string; detail: string };
 export type Picture = { xml: string; width: number; height: number };
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b-\u001f]/g, '');
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b-\u001f]/g, '');
 /** Every text is centred, so Hebrew and English sit right without measuring them. */
-const text = (x: number, y: number, size: number, value: string, more = 'fill="#fff" font-weight="700"') =>
+export const text = (x: number, y: number, size: number, value: string, more = 'fill="#fff" font-weight="700"') =>
   `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" font-family="sans-serif" ${more}>${esc(value)}</text>`;
-const short = (s: string, n: number) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join('')}…` : s; };
+export const short = (s: string, n: number) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join('')}…` : s; };
 const ARM = 'M0 0V-10M0 -6.5l-2.4 -2M0 -6.5l2.4 -2M0 -3.5l-2 -1.7M0 -3.5l2 -1.7';
-const flake = (x: number, y: number, k: number) =>
+export const flake = (x: number, y: number, k: number) =>
   `<g transform="translate(${x} ${y}) scale(${k})">${[0, 60, 120, 180, 240, 300].map((a) => `<path d="${ARM}" transform="rotate(${a})" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>`).join('')}</g>`;
 const PEAKS = '<path d="M0 1010L190 800 300 890 470 640 640 880 780 760 930 920 1080 800V1350H0z" fill="#1E68D2"/><path d="M470 640L528 722 492 746 462 716 424 752 409 730z" fill="#fff"/><path d="M780 760L822 807 782 822 748 791z" fill="#fff"/>';
 const dots = [[90, 130, 5], [210, 330, 4], [350, 90, 6], [560, 250, 4], [700, 110, 5], [860, 300, 6], [990, 160, 4], [130, 560, 5], [960, 540, 5], [620, 520, 4]]
   .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" fill-opacity="0.8"/>`).join('');
 
 /** The route's shape, north up, inside a box. */
-function shape(points: Point[], x: number, y: number, w: number, h: number) {
+export function trackPath(points: Point[], x: number, y: number, w: number, h: number) {
   const p = sample(points, 300);
   if (p.length < 2) return '';
   const k = Math.cos((p[0].lat * Math.PI) / 180), xs = p.map((q) => q.lng * k), ys = p.map((q) => -q.lat);
@@ -36,7 +36,7 @@ export function dayCard(c: DayCard): Picture {
   const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
 <rect width="1080" height="1350" fill="#0A56C4"/>${dots}${PEAKS}<rect y="905" width="1080" height="445" fill="#083F92"/>
 ${text(540, 118, 76, short(c.place, 22))}${text(540, 176, 38, short([c.name, c.date].filter(Boolean).join(', '), 40), 'fill="#D6E7FF" font-weight="600"')}
-${shape(c.points, 190, 230, 700, 600)}
+${trackPath(c.points, 190, 230, 700, 600)}
 ${figure(200, String(c.runs), c.runs === 1 ? 'ירידה' : 'ירידות')}${figure(540, String(Math.round(c.down)), 'מטר ירידה')}${figure(880, c.km.toFixed(1), 'ק״מ')}
 ${chart ? `<g transform="translate(80 1085)"><path d="${chart.area}" fill="#fff" fill-opacity="0.14"/>${chart.parts.map((p) => `<path d="${p.d}" fill="none" stroke="${p.kind === 'run' ? '#FFC933' : '#BFD9FF'}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}</g>` : ''}
 ${flake(418, 1307, 1.8)}${text(562, 1318, 34, 'Snowflake')}

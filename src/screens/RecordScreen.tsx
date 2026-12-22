@@ -11,6 +11,7 @@ import { TrackLine } from '../TrackLine';
 import { ask, Button, C, Chip, u, web, when } from '../ui';
 import { dayOf, daySum, problem, useApp } from './app';
 import { useFriends } from './trip-cloud';
+import { DayCard } from './DayCard';
 import { StopCard } from './StopCard';
 
 function Figure({ value, unit, label, digits, id }: { value: number; unit: string; label: string; digits?: number; id: unknown }) {
@@ -126,6 +127,8 @@ export function RecordScreen() {
               </View>
             )}
           </View>
+
+          {!now && <DayCard day={dayOf(trip.start)} />}
 
           <View style={u.card}>
             <Text style={u.h2}>{dayOf(trip.start) === dayOf(Date.now()) ? 'המסלולים של היום' : 'המסלולים בהקלטה'}</Text>

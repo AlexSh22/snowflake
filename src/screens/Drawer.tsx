@@ -5,6 +5,7 @@ import * as recorder from '../recorder';
 import { Avatar, ask, Button, C, Icon, Sheet, Swatches, u, web, type IconName } from '../ui';
 import { TextInput } from 'react-native';
 import { googleMaps, useApp, type Tab } from './app';
+import { useLastDay } from './day-data';
 import { useFriends } from './trip-cloud';
 
 const WIDTH = 312;
@@ -12,6 +13,7 @@ const WIDTH = 312;
 export function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const app = useApp();
   const f = useFriends();
+  const last = useLastDay();
   const x = useRef(new Animated.Value(WIDTH)).current;
   const [there, setThere] = useState(open);
   const [editing, setEditing] = useState(false);
@@ -78,6 +80,7 @@ export function Drawer({ open, onClose }: { open: boolean; onClose: () => void }
             </View>
             <View style={s.section}>
               <Text style={s.title}>הטיול</Text>
+              {last && row('סיכום היום', 'play', () => { onClose(); app.setStory(last); })}
               {row('רשימת ציוד', 'bag', () => go('packing'), app.tab === 'packing')}
               {row('הגדרות', 'settings', () => go('settings'), app.tab === 'settings')}
             </View>
