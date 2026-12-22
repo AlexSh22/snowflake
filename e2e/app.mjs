@@ -40,7 +40,7 @@ const resort = {
     line(2, run('intermediate', 'Red Two'), [700, -900], [500, 0], [100, 600]),
     line(3, run('advanced', 'Black Three'), [900, -900], [800, 0], [200, 700]),
     line(4, { aerialway: 'gondola', name: 'Main Gondola' }, [0, 700], [0, -1000]),
-    { type: 'node', id: 5, ...at(-200, 60), tags: { tourism: 'alpine_hut', name: 'Hut' } },
+    { type: 'node', id: 5, ...at(-200, 60), tags: { amenity: 'restaurant', name: 'დრუნკ ჩერი', 'name:en': 'Drunk Cherry', cuisine: 'georgian;pizza', opening_hours: 'Mo-Fr 10:00-22:00; Sa,Su 09:00-23:00', website: 'https://example.com', phone: '+995 555 123' } },
   ],
 };
 const forecast = {
@@ -132,8 +132,10 @@ await context.route((url) => url.origin !== new URL(home).origin && url.protocol
   if (backend && host === new URL(backend).host) return supabase(route);
   if (host === 'nominatim.openstreetmap.org')
     return route.fulfill({ json: [{ name: 'הר הבדיקה', display_name: 'הר הבדיקה, Test Valley, Testland', lat: String(base.lat + 0.0001), lon: String(base.lng) }] });
+  if (host === 'he.wikipedia.org') return route.fulfill({ json: {} });
   if (host.includes('overpass')) return route.fulfill({ json: resort });
   if (host === 'api.open-meteo.com') return route.fulfill({ json: forecast });
+  if (host === 'www.google.com') return route.fulfill({ body: 'maps' });
   if (!backend || host !== new URL(backend).host) errors.push(`unexpected request to ${host}`);
   return route.abort();
 });
@@ -228,8 +230,26 @@ try {
     assert.ok(asked.includes('nominatim.openstreetmap.org') && asked.some((h) => h.includes('overpass')));
     await page.getByText('OpenStreetMap').first().waitFor();
   });
+  await step('a restaurant on the map says what it is', async () => {
+    const icon = await until('the icon is drawn', () => page.evaluate(() => { const c = [...document.querySelectorAll('[data-testid=map] circle')].find((x) => x.getAttribute('r') === '11.5'); const r = c?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
+    await page.mouse.click(icon.x + 6, icon.y - 5);
+    await page.getByRole('header', { name: 'Drunk Cherry' }).or(page.getByRole('heading', { name: 'Drunk Cherry' })).first().waitFor();
+    await page.waitForTimeout(500);
+    await shot('2-place');
+    const t = await text();
+    assert.ok(t.includes('מסעדה, גאורגי, פיצה') && t.includes('10:00-22:00') && t.includes('ב׳-ו׳'), t);
+    const [popup] = await Promise.all([context.waitForEvent('page'), button('תמונות וביקורות בגוגל').click()]);
+    await popup.close();
+    assert.ok(asked.includes('www.google.com'));
+    await button('סגירה').click();
+    await page.waitForTimeout(600);
+  });
   await step('choose Gudauri from the list', async () => {
     await button('בחירת אתר סקי').first().click();
+    await page.getByLabel('שם אתר הסקי').fill('גודוורי');
+    await page.waitForTimeout(500);
+    await shot('2-search');
+    assert.equal(await page.getByRole('dialog').getByRole('button', { name: /^גודאורי/ }).or(button(/^גודאורי/)).count() > 0, true, 'a misspelled name is found');
     const before = asked.length;
     await button(/גודאורי/).first().click();
     await drawn('גודאורי', (n) => n > 40);

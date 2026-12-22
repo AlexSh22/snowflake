@@ -195,7 +195,7 @@ export const findResorts = (text: string): Resort[] => {
   if (!q) return RESORTS;
   const found = RESORTS.map((x) => ({ x, n: rank(q, qs, x) })).filter((y): y is { x: Resort; n: number } => y.n != null).sort((a, b) => a.n - b.n);
   // Guesses are shown only when nothing really matches.
-  return found.filter((y) => y.n <= Math.max(2, found[0].n)).map((y) => y.x);
+  return found.filter((y) => y.n <= Math.max(1, found[0].n)).map((y) => y.x);
 };
 
 /** File name of a resort's saved map. */
