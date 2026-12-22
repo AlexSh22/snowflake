@@ -25,6 +25,8 @@ const LAID = 1231;
 const MAX = 3;
 const NAMES_FROM = 0.07;
 const SPOTS_FROM = 0.12;
+const SPOT_NAMES_FROM = 0.22;
+const brief = (s: string) => ([...s].length > 18 ? `${[...s].slice(0, 17).join('').trimEnd()}…` : s);
 const SPOT_COLOR: Record<Spot['kind'], string> = { food: '#A34A00', parking: '#334155', toilets: '#5B6675', aid: '#C81B2A' };
 
 /** Drops points that lie within `tolerance` metres of the simplified line. */
@@ -167,14 +169,32 @@ const Names = memo(function Names({ built, s, step, near }: { built: Built; s: n
       return true;
     });
   }, [built, step]);
+  // Places get a short name under their icon, where it does not cover another icon or name.
+  const called = useMemo(() => {
+    const z = 2 ** (step / 2);
+    if (z < SPOT_NAMES_FROM) return new Map<number, string>();
+    const taken = chosen.map((l) => ({ x: l.x * z, y: l.y * z - 13, w: l.name.length * 8.4 + 8, h: 18 }));
+    built.spots.forEach((p) => taken.push({ x: p.x * z, y: p.y * z, w: 23, h: 23 }));
+    const out = new Map<number, string>();
+    built.spots.forEach((p, i) => {
+      if (!p.name) return;
+      const name = brief(p.name), b = { x: p.x * z, y: p.y * z + 21, w: name.length * 6.8 + 8, h: 15 };
+      if (taken.some((q) => Math.abs(q.x - b.x) < (q.w + b.w) / 2 && Math.abs(q.y - b.y) < (q.h + b.h) / 2)) return;
+      taken.push(b);
+      out.set(i, name);
+    });
+    return out;
+  }, [built, step, chosen]);
   const inside = (p: XY) => p.x > near.x0 && p.x < near.x1 && p.y > near.y0 && p.y < near.y1;
   const text = { fontSize: 14, fontWeight: '700' as const, textAnchor: 'middle' as const, ...(web && { fontFamily: 'system-ui, sans-serif' }) };
   return (
     <>
-      {s >= SPOTS_FROM && built.spots.filter(inside).map((p, i) => (
+      {s >= SPOTS_FROM && built.spots.map((p, i) => inside(p) && (
         <G key={i} transform={`translate(${p.x * s} ${p.y * s})`}>
           <Circle r={11.5} fill="#fff" stroke={SPOT_COLOR[p.kind]} strokeWidth={1.5} />
           <G transform="translate(-7.2 -7.2) scale(0.6)"><Path d={ICON[p.kind === 'food' ? (p.type === 'bar' ? 'bar' : p.type === 'cafe' ? 'food' : 'eat') : p.kind]} fill="none" stroke={SPOT_COLOR[p.kind]} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></G>
+          {called.has(i) && <SvgText {...text} fontSize={12.5} y={26} fill="#fff" stroke="#fff" strokeWidth={3.5} strokeLinejoin="round">{called.get(i)}</SvgText>}
+          {called.has(i) && <SvgText {...text} fontSize={12.5} y={26} fill={SPOT_COLOR[p.kind]}>{called.get(i)}</SvgText>}
         </G>
       ))}
       {chosen.filter(inside).map((l) => (

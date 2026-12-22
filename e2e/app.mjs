@@ -231,6 +231,10 @@ try {
     await page.getByText('OpenStreetMap').first().waitFor();
   });
   await step('a restaurant on the map says what it is', async () => {
+    await button('הגדלה').click();
+    await until('it has a name when zoomed in', () => page.evaluate(() => [...document.querySelectorAll('[data-testid=map] text')].some((x) => x.textContent === 'Drunk Cherry')));
+    await page.waitForTimeout(400);
+    await shot('2-names');
     const icon = await until('the icon is drawn', () => page.evaluate(() => { const c = [...document.querySelectorAll('[data-testid=map] circle')].find((x) => x.getAttribute('r') === '11.5'); const r = c?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
     await page.mouse.click(icon.x + 6, icon.y - 5);
     await page.getByRole('header', { name: 'Drunk Cherry' }).or(page.getByRole('heading', { name: 'Drunk Cherry' })).first().waitFor();
@@ -238,7 +242,7 @@ try {
     await shot('2-place');
     const t = await text();
     assert.ok(t.includes('מסעדה, גאורגי, פיצה') && t.includes('10:00-22:00') && t.includes('ב׳-ו׳'), t);
-    const [popup] = await Promise.all([context.waitForEvent('page'), button('תמונות וביקורות בגוגל').click()]);
+    const [popup] = await Promise.all([context.waitForEvent('page'), button('פתיחה ב-Google Maps').click()]);
     await popup.close();
     assert.ok(asked.includes('www.google.com'));
     await button('סגירה').click();
@@ -261,7 +265,9 @@ try {
     await button('איפה אני').click();
     await page.waitForTimeout(1000);
     await shot('3-here');
-    for (let i = 0; i < 4; i++) await button('הגדלה').click();
+    await button('הגדלה').click();
+    await page.waitForTimeout(400);
+    for (let i = 0; i < 3; i++) await button('הגדלה').click();
     await page.waitForTimeout(400);
     await shot('3-close');
     await button('הצגת כל המפה').click();
