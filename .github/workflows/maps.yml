@@ -1,0 +1,23 @@
+name: Resort maps
+# Fetches maps that are missing from public/maps and commits them to the branch it runs on.
+on:
+  push:
+    branches: [map-data]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - name: Fetch and commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          save() { git add public/maps; git diff --cached --quiet || { git commit -qm "Add resort maps"; git push -q; }; }
+          npm run fetch-maps -- gudauri; save
+          npm run fetch-maps; save

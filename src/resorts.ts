@@ -64,3 +64,6 @@ export const findResorts = (text: string) => {
   const q = plain(text);
   return q ? RESORTS.filter((x) => plain(x.name).includes(q) || plain(x.en).includes(q)) : RESORTS;
 };
+
+/** File name of a resort's saved map. */
+export const slug = (en: string) => en.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g, '').replace(/[^a-z0-9]+/g, '-');

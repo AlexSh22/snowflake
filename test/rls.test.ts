@@ -223,6 +223,8 @@ test('every change moves touched_at, and only trips are published', async () => 
     () => move(ann, g.id, 1), () => move(ann, g.id, 2), () => user(ann, 'delete from positions where group_id = $1', [g.id]),
     () => dayRow(ann, g.id, 1), () => dayRow(ann, g.id, 2), () => leave(ben, g.id),
   ]) {
+    // touched_at::text drops trailing zeros and the test database counts in milliseconds.
+    await new Promise((ok) => setTimeout(ok, 5));
     await change();
     const now = await at();
     assert.notEqual(now, before, String(change));
