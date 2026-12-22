@@ -133,7 +133,7 @@ const Names = memo(function Names({ built, s, step, near }: { built: Built; s: n
     });
   }, [built, step]);
   const inside = (p: XY) => p.x > near.x0 && p.x < near.x1 && p.y > near.y0 && p.y < near.y1;
-  const text = { fontSize: 14, fontWeight: '700' as const, textAnchor: 'middle' as const };
+  const text = { fontSize: 14, fontWeight: '700' as const, textAnchor: 'middle' as const, ...(web && { fontFamily: 'system-ui, sans-serif' }) };
   return (
     <>
       {s >= 0.12 && built.spots.filter(inside).map((p, i) => (
@@ -379,7 +379,7 @@ const v = StyleSheet.create({
   mark: { position: 'absolute', left: 0, top: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 34, height: 34, borderRadius: 17, borderWidth: 2.5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', boxShadow: '0 1px 4px #0006' },
   initial: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  caption: { position: 'absolute', top: 40, left: -53, width: 150, textAlign: 'center', fontSize: 14, fontWeight: '700', color: C.ink, textShadowColor: '#fff', textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 }, pointerEvents: 'none' },
+  caption: { position: 'absolute', top: 40, left: -53, width: 150, maxWidth: 150, textAlign: 'center', fontSize: 14, fontWeight: '700', color: C.ink, textShadowColor: '#fff', textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 }, pointerEvents: 'none' },
   me: { position: 'absolute', left: 0, top: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: C.blue, borderWidth: 3, borderColor: '#fff', boxShadow: '0 1px 5px #0007', pointerEvents: 'none' },
   tools: { position: 'absolute', left: 10, top: 10, borderRadius: 12, backgroundColor: '#fff', boxShadow: '0 1px 5px #0004' },
   tool: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },

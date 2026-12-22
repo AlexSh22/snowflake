@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { bearing, compass } from '../analyse';
 import { cloud } from '../cloud';
 import type { Member, SharedPin } from '../cloud-types';
@@ -10,7 +10,7 @@ import { findResorts, resortsNear, type Resort } from '../resorts';
 import * as store from '../store';
 import { metres } from '../track';
 import type { Pin, PinKind, Place, Point } from '../types';
-import { ask, Button, C, Chip, Icon, Item, Sheet, u, when } from '../ui';
+import { ask, Button, C, Chip, Icon, Item, Sheet, Toggle, u, when } from '../ui';
 import { ago, failed, googleMaps, problem, useApp } from './app';
 import { RoutePanel } from './RoutePanel';
 import { StopCard } from './StopCard';
@@ -68,7 +68,7 @@ function SkiMapSheet({ open, start, onClose }: { open: boolean; start: Site | nu
   });
   const listed = findResorts(text);
   return (
-    <Sheet open={open} onClose={onClose}>
+    <Sheet open={open} onClose={onClose} footer={<Button label="סגירה" onPress={onClose} />}>
       <Text style={u.title}>בחירת אתר סקי</Text>
       {state ? (
         <View style={s.busy}><ActivityIndicator color={C.blue} /><Text style={[u.text, { flex: 1 }]}>{state}</Text></View>
@@ -103,7 +103,6 @@ function SkiMapSheet({ open, start, onClose }: { open: boolean; start: Site | nu
           ) : !found && <Text style={u.text}>השם לא ברשימה. לחצו על "חיפוש" כדי לחפש בכל העולם.</Text>}
         </>
       )}
-      <Button label="סגירה" onPress={onClose} />
     </Sheet>
   );
 }
@@ -113,7 +112,7 @@ function LiftsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const names = useMemo(() => [...new Set((map?.ways ?? []).filter((w) => w.level === 'lift' && w.name).map((w) => w.name))].sort((a, b) => a.localeCompare(b)), [map]);
   const status = map && resortsNear(map, 12)[0]?.resort.status;
   return (
-    <Sheet open={open} onClose={onClose}>
+    <Sheet open={open} onClose={onClose} footer={<Button label="סגירה" onPress={onClose} />}>
       <Text style={u.title}>רכבלים סגורים</Text>
       <Text style={u.text}>אלה סימונים שלכם, לא מידע חי מהאתר. סמנו רכבל סגור, וחישוב המסלולים ידלג עליו. הסימונים נמחקים למחרת.</Text>
       {status && <Button label="מצב הרכבלים באתר הרשמי" onPress={() => void Linking.openURL(status)} />}
@@ -124,12 +123,11 @@ function LiftsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
               <Text style={u.itemTitle}>{n}</Text>
               <Text style={[u.itemDetail, closed.includes(n) && { color: C.red, fontWeight: '700' }]}>{closed.includes(n) ? 'סומן כסגור' : 'לא סומן'}</Text>
             </View>
-            <Switch accessibilityLabel={`${n} סגור`} value={closed.includes(n)} onValueChange={(on) => setClosed(n, on)} trackColor={{ true: C.red, false: '#8A98AB' }} thumbColor="#fff" style={{ transform: [{ scale: 1.25 }] }} />
+            <Toggle label={`${n} סגור`} on={closed.includes(n)} onChange={(on) => setClosed(n, on)} color={C.red} />
           </View>
         ))}
       </View>
       {!names.length && <Text style={u.text}>אין במפה רכבלים עם שם.</Text>}
-      <Button label="סגירה" onPress={onClose} />
     </Sheet>
   );
 }
@@ -261,7 +259,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
 
   return (
     <View style={s.page}>
-      <View style={s.top}>
+      {!app.goal && <View style={s.top}>
         <View style={s.info}>
           <Text numberOfLines={1} style={s.name}>{map ? map.name : 'עוד לא נבחרה מפה'}</Text>
           {map && <Text style={s.small}>{`${count.runs} מסלולים, ${count.lifts} רכבלים. הורדה ב-${when(map.saved)}`}</Text>}
@@ -269,7 +267,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
         <Pressable accessibilityRole="button" accessibilityLabel="בחירת אתר סקי" onPress={() => { setStart(null); setChoosing(true); }} style={({ pressed }) => [s.choose, !map && s.chooseFirst, pressed && { opacity: 0.6 }]}>
           <Text style={[s.chooseText, !map && { color: '#fff' }]}>בחירת אתר סקי</Text>
         </Pressable>
-      </View>
+      </View>}
 
       <View style={s.map}>
         <MapView key={map?.saved ?? 0} map={map} marks={marks} route={route} way={way} closed={app.closed} me={me} focus={focus} placing={placing} onTap={onTap} onMark={onMark} />
@@ -284,7 +282,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
             <Text style={[s.closedText, app.closed.length > 0 && { color: C.red }]}>{`רכבלים סגורים${app.closed.length ? `: ${app.closed.length}` : ''}`}</Text>
           </Pressable>
         )}
-        {(placing || trip || far > 20000 || offer || app.stop) && (
+        {(placing || (trip && !app.goal) || far > 20000 || offer || app.stop) && (
           <View style={s.notes}>
             {placing && (
               <View style={s.banner}>
@@ -292,7 +290,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
                 <Pressable accessibilityRole="button" onPress={() => setPlacing(false)} style={s.bannerButton}><Text style={s.bannerAction}>ביטול</Text></Pressable>
               </View>
             )}
-            {trip && !placing && (
+            {trip && !placing && !app.goal && (
               <View style={s.banner}>
                 <Text style={s.bannerText}>{live ? 'המסלול שמוקלט עכשיו' : `המסלול מ-${when(trip.start)}`}</Text>
                 <Pressable accessibilityRole="button" onPress={() => app.setRouteTrip(null)} style={s.bannerButton}><Text style={s.bannerAction}>הסתרה</Text></Pressable>
@@ -364,7 +362,7 @@ const s = StyleSheet.create({
   info: { flex: 1, alignItems: 'flex-start' },
   name: { fontSize: 18, fontWeight: '700', color: C.ink },
   small: { fontSize: 14, lineHeight: 19, color: C.soft },
-  choose: { minHeight: 52, maxWidth: 130, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12, backgroundColor: C.tint },
+  choose: { minHeight: 52, maxWidth: 160, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12, backgroundColor: C.tint },
   chooseFirst: { backgroundColor: C.blue, maxWidth: 180 },
   chooseText: { fontSize: 16, fontWeight: '700', color: C.ink, textAlign: 'center' },
   map: { flex: 1 },

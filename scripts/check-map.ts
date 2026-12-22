@@ -41,7 +41,9 @@ await part('map', async () => {
   const some = lifts.slice(0, 50);
   const place = ([lat, lng]: [number, number]) => ({ lat, lng });
   const ends = some.flatMap((w) => [place(w.line[0]), place(w.line[w.line.length - 1])]);
-  const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${ends.map((p) => p.lat)}&longitude=${ends.map((p) => p.lng)}`, { signal: AbortSignal.timeout(20000) });
+  const heights = () => fetch(`https://api.open-meteo.com/v1/elevation?latitude=${ends.map((p) => p.lat)}&longitude=${ends.map((p) => p.lng)}`, { signal: AbortSignal.timeout(20000) });
+  // The free server sometimes drops a connection, so one more try after a pause.
+  const r = await heights().catch(async () => { await new Promise((ok) => setTimeout(ok, 15000)); return heights(); });
   if (!r.ok) throw new Error(`heights: HTTP ${r.status}`);
   const { elevation } = (await r.json()) as { elevation: number[] };
   const height = (w: Way, end: 0 | 1) => elevation[some.indexOf(w) * 2 + end];

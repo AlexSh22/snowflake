@@ -26,7 +26,8 @@ export function RoutePanel({ onWay }: { onWay: (line: Place[]) => void }) {
     const id = setTimeout(() => {
       const r = route(graphOf(map, level, closed), goal.from, goal.to);
       setResult(r);
-      if (typeof r !== 'string') { onWay(r.line); setFocus({ points: r.line }); }
+      if (typeof r !== 'string') onWay(r.line);
+      setFocus({ points: typeof r === 'string' ? [goal.from, goal.to] : r.line });
     }, 50);
     return () => clearTimeout(id);
   }, [map, goal, level, closed, onWay, setFocus]);
@@ -36,8 +37,7 @@ export function RoutePanel({ onWay }: { onWay: (line: Place[]) => void }) {
   return (
     <View style={s.panel}>
       <Text numberOfLines={2} style={u.h2}>{`אל ${goal.label}${found ? `: כ-${mins(found.minutes)}` : ''}`}</Text>
-      {goal.t != null && <Text style={u.itemDetail}>{`לפי מיקום שנשלח ${ago(goal.t)}`}</Text>}
-      <Text style={u.itemDetail}>הצבע הקשה ביותר במסלול:</Text>
+      <Text style={u.itemDetail}>{`${goal.t != null ? `לפי מיקום שנשלח ${ago(goal.t)}. ` : ''}הצבע הקשה ביותר:`}</Text>
       <View style={s.levels}>
         {LEVELS.map(([id, name]) => (
           <Pressable key={id} accessibilityRole="button" accessibilityLabel={`עד מסלול ${name}`} accessibilityState={{ selected: id === level }} aria-pressed={id === level} onPress={() => chooseLevel(id)}
@@ -55,7 +55,7 @@ export function RoutePanel({ onWay }: { onWay: (line: Place[]) => void }) {
           {found.steps.map((x, i) => (
             <View key={i} style={s.step}>
               <View style={[s.bar, { backgroundColor: x.kind === 'walk' ? '#A3AFBD' : COLOR[x.kind] }]} />
-              <Text style={s.stepText}>{x.name ? `${x.name} (${KIND[x.kind]})` : KIND[x.kind]}</Text>
+              <Text style={s.stepText}>{x.name ? `${KIND[x.kind]}: ${x.name}` : KIND[x.kind]}</Text>
               <Text style={u.itemDetail}>{mins(x.minutes)}</Text>
             </View>
           ))}

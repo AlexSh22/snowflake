@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { legs } from '../analyse';
 import { cloud } from '../cloud';
 import type { Provider } from '../cloud-types';
 import * as store from '../store';
 import { stats } from '../track';
-import { ask, Button, C, Chip, Item, u, when } from '../ui';
+import { ask, Button, C, Chip, Item, Toggle, u, web, when } from '../ui';
 import { ago, dayOf, useApp } from './app';
 import { shareMessage } from './share';
 import { cloudFailed, cloudMessage, useFriends } from './trip-cloud';
@@ -16,7 +16,7 @@ function SignIn() {
   const go = (p: Provider) => {
     setBusy(true);
     // On the web the page leaves for the login and comes back to this tab.
-    store.saveSetting('open-tab', 'friends');
+    if (web) store.saveSetting('open-tab', 'friends');
     cloud.signIn(p).then(() => setTab('friends')).catch(cloudFailed('הכניסה נכשלה')).finally(() => setBusy(false));
   };
   return (
@@ -113,7 +113,7 @@ function GroupCards() {
       <View style={u.card}>
         <View style={s.switchRow}>
           <Text style={[u.h2, { flex: 1 }]}>שיתוף המיקום שלי</Text>
-          <Switch accessibilityLabel="שיתוף המיקום שלי" value={on} onValueChange={setLocation} trackColor={{ true: C.blue, false: '#8A98AB' }} thumbColor="#fff" style={{ transform: [{ scale: 1.25 }] }} />
+          <Toggle label="שיתוף המיקום שלי" on={on} onChange={setLocation} />
         </View>
         <Text style={u.text}>
           {on

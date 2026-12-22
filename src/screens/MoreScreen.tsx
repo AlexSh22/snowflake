@@ -52,7 +52,7 @@ function Emergency() {
         <Text style={s.label}>{here ? 'המיקום שלכם' : p ? `המיקום האחרון שנשמר, מ-${when(p.t)}` : 'המיקום שלכם'}</Text>
         {p ? (
           <>
-            <Text selectable adjustsFontSizeToFit numberOfLines={1} style={s.coords}>{pair(p)}</Text>
+            <Text selectable style={s.coords}>{pair(p)}</Text>
             <Text style={s.alt}>{p.alt != null ? `גובה ${Math.round(p.alt)} מ׳` : 'הגובה לא ידוע'}</Text>
             <Text style={u.text}>{`${p.acc != null ? `דיוק ${Math.round(p.acc)} מ׳, ` : ''}נמדד ב-${when(p.t)}`}</Text>
           </>
@@ -206,7 +206,7 @@ const s = StyleSheet.create({
   sosText: { fontSize: 28, fontWeight: '800', color: '#fff' },
   position: { backgroundColor: '#F4F7FA', borderRadius: 12, padding: 12, gap: 4 },
   label: { fontSize: 16, fontWeight: '700', color: C.ink },
-  coords: { fontSize: 27, fontWeight: '800', color: C.ink, textAlign: 'center' },
+  coords: { fontSize: 24, letterSpacing: -0.3, fontWeight: '800', color: C.ink, textAlign: 'center' },
   alt: { fontSize: 22, fontWeight: '700', color: C.ink, textAlign: 'center' },
   busy: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   now: { flexDirection: 'row', alignItems: 'center', gap: 16 },

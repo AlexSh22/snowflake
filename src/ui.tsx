@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -65,13 +65,26 @@ export function Chip({ label, on, onPress }: { label: string; on: boolean; onPre
   );
 }
 
-export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+/** React Native Web's own switch draws its knob outside the track in a right-to-left page. */
+export function Toggle({ label, on, onChange, color = C.blue }: { label: string; on: boolean; onChange: (on: boolean) => void; color?: string }) {
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} aria-checked={on} onPress={() => onChange(!on)} style={u.toggle}>
+      <View style={[u.track, { backgroundColor: on ? color : '#7B899C', alignItems: on ? 'flex-end' : 'flex-start' }]}><View style={u.knob} /></View>
+    </Pressable>
+  );
+}
+
+export function Sheet({ open, onClose, children, footer }: { open: boolean; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  // While the sheet fades out it keeps what it showed.
+  const shown = useRef(children);
+  if (open) shown.current = children;
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <View style={u.shade}>
         <Pressable accessibilityLabel="סגירה" style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={u.sheet}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>{children}</ScrollView>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>{shown.current}</ScrollView>
+          {!!footer && <View style={{ paddingTop: 12 }}>{footer}</View>}
         </View>
       </View>
     </Modal>
@@ -100,6 +113,8 @@ export function Dialogs() {
   );
 }
 
+// Browsers start a text without Hebrew letters, such as a date, on the left.
+const start = web ? { textAlign: 'right' as const } : null;
 export const u = StyleSheet.create({
   button: { minHeight: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8 },
   plain: { backgroundColor: C.tint }, go: { backgroundColor: C.blue }, stop: { backgroundColor: C.red },
@@ -107,10 +122,13 @@ export const u = StyleSheet.create({
   item: { minHeight: 52, justifyContent: 'center', alignItems: 'flex-start', borderBottomWidth: 1, borderColor: C.line, paddingVertical: 8 },
   itemTitle: { fontSize: 17, fontWeight: '700', color: C.ink },
   itemDetail: { fontSize: 14, lineHeight: 20, color: C.soft },
+  toggle: { minWidth: 64, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
+  track: { width: 58, height: 34, borderRadius: 17, padding: 3 },
+  knob: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#fff' },
   shade: { flex: 1, backgroundColor: '#0009', justifyContent: 'center', padding: 16 },
   sheet: { backgroundColor: '#fff', borderRadius: 16, padding: 16, maxHeight: '88%', width: '100%', maxWidth: 480, alignSelf: 'center' },
-  title: { fontSize: 21, fontWeight: '700', color: C.ink },
-  h2: { fontSize: 19, fontWeight: '700', color: C.ink },
+  title: { fontSize: 21, fontWeight: '700', color: C.ink, ...start },
+  h2: { fontSize: 19, fontWeight: '700', color: C.ink, ...start },
   error: { backgroundColor: '#FFE3E5', color: '#8A0F1B', padding: 12, borderRadius: 10, fontSize: 16, lineHeight: 23 },
   page: { padding: 16, gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' },
   row: { flexDirection: 'row', gap: 10 },
@@ -120,6 +138,6 @@ export const u = StyleSheet.create({
   chip: { minHeight: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: C.soft, paddingHorizontal: 16 },
   chipOn: { backgroundColor: C.ink, borderColor: C.ink },
   chipText: { fontSize: 16, fontWeight: '600', color: C.ink },
-  text: { fontSize: 16, lineHeight: 23, color: C.soft },
+  text: { fontSize: 16, lineHeight: 23, color: C.soft, ...start },
   input: { minHeight: 50, borderWidth: 1, borderColor: C.soft, borderRadius: 12, paddingHorizontal: 12, fontSize: 17, color: C.ink, textAlign: 'right' },
 });
