@@ -1,0 +1,36 @@
+import type { Pin, Place, Point } from './types';
+
+/** The contract between the app's screens and the shared-trip backend (`src/cloud.ts`). */
+export type Provider = 'google' | 'facebook';
+export type User = { id: string; name: string };
+/** A shared ski trip. `code` is what a friend types to join. */
+export type Group = { id: string; name: string; code: string };
+export type Member = { id: string; name: string; me: boolean; last: (Place & { t: number }) | null };
+/** Items other members (or this user) shared. Ids are cloud ids, unrelated to local ids. */
+export type SharedPin = Omit<Pin, 'id'> & { id: string; by: string; mine: boolean };
+export type SharedPhoto = { id: string; by: string; mine: boolean; t: number; url: string; lat: number | null; lng: number | null; alt: number | null };
+export type Shared = { members: Member[]; pins: SharedPin[]; photos: SharedPhoto[] };
+
+export interface Cloud {
+  /** False when the build has no backend settings. Every screen must work without it. */
+  configured: boolean;
+  /** Calls back at once with the current user (or null), then on every change. Returns an unsubscribe. */
+  onUser(f: (u: User | null) => void): () => void;
+  /** Resolves false when the person closes the login page. On the web it redirects the page. */
+  signIn(p: Provider): Promise<boolean>;
+  signOut(): Promise<void>;
+  groups(): Promise<Group[]>;
+  createGroup(name: string): Promise<Group>;
+  /** Rejects with Error('bad-code') when no trip has this code. */
+  joinGroup(code: string): Promise<Group>;
+  leaveGroup(id: string): Promise<void>;
+  load(group: string): Promise<Shared>;
+  /** Calls back when anything in the trip changes. Returns an unsubscribe. */
+  watch(group: string, onChange: () => void): () => void;
+  sharePin(group: string, p: Omit<Pin, 'id'>): Promise<void>;
+  removePin(id: string): Promise<void>;
+  sharePhoto(group: string, p: { uri: string; t: number; lat: number | null; lng: number | null; alt: number | null }): Promise<void>;
+  removePhoto(id: string): Promise<void>;
+  /** Off unless the person turns it on for this trip. `null` erases the stored position. */
+  shareLocation(group: string, p: Point | null): Promise<void>;
+}

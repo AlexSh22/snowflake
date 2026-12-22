@@ -1,4 +1,4 @@
-export type Point = { t: number; lat: number; lng: number; alt: number | null; acc: number | null };
+import type { Point } from './types.ts';
 export type Stats = { km: number; down: number; top: number; minutes: number; gap: number };
 
 const rad = Math.PI / 180;

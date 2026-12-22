@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { gpx, stats, type Point } from '../src/track.ts';
+import { gpx, stats } from '../src/track.ts';
+import type { Point } from '../src/types.ts';
 
 const run = (n: number, f: (i: number) => Partial<Point>): Point[] =>
   Array.from({ length: n }, (_, i) => ({ t: i * 3000, lat: 46, lng: 7, alt: 2000, acc: 5, ...f(i) }));

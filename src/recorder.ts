@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { PermissionsAndroid, Platform } from 'react-native';
 import * as store from './store';
-import type { Point } from './track';
+import type { Point } from './types';
 
 const TASK = 'snowflake-track';
 
@@ -75,4 +75,12 @@ export async function here(): Promise<Point | null> {
   const timeout = new Promise<null>((r) => setTimeout(() => r(null), 20000));
   const fix = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest }).then(toPoint, () => null);
   return Promise.race([fix, timeout]);
+}
+
+/** Follows the phone's position while the map is open. Returns a function that stops it. */
+export async function follow(onPoint: (p: Point) => void): Promise<{ result: StartResult; stop: () => void }> {
+  const result = await allowed();
+  if (result === 'denied' || result === 'gps-off') return { result, stop: () => {} };
+  const sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 3 }, (l) => onPoint(toPoint(l)));
+  return { result: 'ok', stop: () => sub.remove() };
 }

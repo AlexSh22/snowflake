@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
-import type { Point } from './track';
+import type { Point } from './types';
 
 /** The shape of the route, north up. A stand-in until the real map arrives. */
 export function TrackLine({ points, height = 170 }: { points: Point[]; height?: number }) {
