@@ -25,6 +25,18 @@ nwr["emergency"="ses_station"]${near};
 );out geom tags;`;
 };
 
+type XY = { x: number; y: number };
+/** Metres from a point to the closest place on a line, also between its points: a lift may have only two. */
+function away(p: XY, line: XY[]) {
+  let d = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], dx = line[i].x - a.x, dy = line[i].y - a.y;
+    const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    d = Math.min(d, Math.hypot(a.x + k * dx - p.x, a.y + k * dy - p.y));
+  }
+  return d;
+}
+
 const round = (n: number) => Math.round(n * 1e5) / 1e5;
 
 export function parse(json: any, name: string, base: Place, saved: number): SkiMap {
@@ -52,12 +64,23 @@ export function parse(json: any, name: string, base: Place, saved: number): SkiM
     if (kind && lat != null && lng != null) spots.push({ kind, name: label, lat: round(lat), lng: round(lng) });
   }
   // Towns have hundreds of car parks and cafes; keep those that a skier can reach.
-  const near = ways.flatMap((w) => w.line.filter((_, i) => i % 4 === 0 || i === w.line.length - 1).map(([lat, lng]) => project(base, { lat, lng })));
+  const lines = ways.map((w) => w.line.map(([lat, lng]) => project(base, { lat, lng })));
   const kept = spots.filter((s) => {
     const p = project(base, s);
-    return near.some((q) => Math.abs(q.x - p.x) < 400 && Math.abs(q.y - p.y) < 400);
+    return lines.some((line) => away(p, line) < 500);
   });
   return { name, lat: base.lat, lng: base.lng, saved, ways, spots: kept };
+}
+
+const boxes = new WeakMap<Way, [number, number, number, number]>();
+function bounds(w: Way) {
+  let b = boxes.get(w);
+  if (!b) {
+    b = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [lat, lng] of w.line) b = [Math.min(b[0], lat), Math.max(b[1], lat), Math.min(b[2], lng), Math.max(b[3], lng)];
+    boxes.set(w, b);
+  }
+  return b;
 }
 
 /** The closest run or lift within `max` metres, by name. */
@@ -65,23 +88,22 @@ export function nearest(map: SkiMap | null, p: Place, max = 60): Way | null {
   if (!map) return null;
   let best: Way | null = null;
   let d = max;
+  // Most runs are far away; skipping them by their bounds keeps long recordings fast.
+  const dLat = max / 110540, dLng = max / (111320 * Math.cos((p.lat * Math.PI) / 180));
   for (const w of map.ways) {
     if (!w.name) continue;
-    let a = project(p, { lat: w.line[0][0], lng: w.line[0][1] });
-    for (let i = 1; i < w.line.length; i++) {
-      const b = project(p, { lat: w.line[i][0], lng: w.line[i][1] });
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const k = Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / (dx * dx + dy * dy || 1)));
-      const m = Math.hypot(a.x + k * dx, a.y + k * dy);
-      if (m < d) { d = m; best = w; }
-      a = b;
-    }
+    const b = bounds(w);
+    if (p.lat < b[0] - dLat || p.lat > b[1] + dLat || p.lng < b[2] - dLng || p.lng > b[3] + dLng) continue;
+    const m = away({ x: 0, y: 0 }, w.line.map(([lat, lng]) => project(p, { lat, lng })));
+    if (m < d) { d = m; best = w; }
   }
   return best;
 }
 
 // Public services ask apps to say who they are. Browsers send the page address instead.
-const headers = { Accept: 'application/json', 'User-Agent': 'Snowflake ski trip app (github.com/AlexSh22/snowflake)' };
+// There, a custom User-Agent would only add a CORS preflight that the services may refuse.
+const headers: Record<string, string> = { Accept: 'application/json' };
+if (typeof document === 'undefined') headers['User-Agent'] = 'Snowflake ski trip app (github.com/AlexSh22/snowflake)';
 async function get(url: string, init: RequestInit = {}, seconds = 75) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), seconds * 1000);

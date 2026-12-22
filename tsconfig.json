@@ -1,10 +1,17 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true
   },
   "exclude": [
     "test",
+    "e2e",
+    "scripts",
+    "supabase",
+    "android",
+    "dist",
     "node_modules"
   ]
 }

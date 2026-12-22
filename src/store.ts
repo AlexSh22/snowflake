@@ -9,6 +9,7 @@ db.execSync(`
   CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY, t INTEGER NOT NULL, uri TEXT NOT NULL, lat REAL, lng REAL, alt REAL);
   CREATE TABLE IF NOT EXISTS pins (id INTEGER PRIMARY KEY, t INTEGER NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL);
   CREATE TABLE IF NOT EXISTS maps (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, json TEXT NOT NULL);
 `);
 
 /** The web version loads its data first; here it is ready at once. */
@@ -52,3 +53,11 @@ export function skiMap(): SkiMap | null {
   return r ? JSON.parse(r.json) : null;
 }
 export const saveSkiMap = (m: SkiMap) => db.runSync('INSERT OR REPLACE INTO maps (id, json) VALUES (1, ?)', JSON.stringify(m));
+
+/** Small saved values, such as the packing list and the ski patrol's number. */
+export function setting<T>(key: string, fallback: T): T {
+  const r = db.getFirstSync<{ json: string }>('SELECT json FROM settings WHERE key = ?', key);
+  return r ? JSON.parse(r.json) : fallback;
+}
+export const saveSetting = (key: string, value: unknown) =>
+  db.runSync('INSERT OR REPLACE INTO settings (key, json) VALUES (?, ?)', key, JSON.stringify(value));

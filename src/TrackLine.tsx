@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import type { Point } from './types';
 
-/** The shape of the route, north up. A stand-in until the real map arrives. */
+/** The shape of the route, north up. */
 export function TrackLine({ points, height = 170 }: { points: Point[]; height?: number }) {
   const [width, setWidth] = useState(0);
   const good = points.filter((p) => p.acc == null || p.acc <= 30);
@@ -21,7 +21,7 @@ export function TrackLine({ points, height = 170 }: { points: Point[]; height?: 
     const end = at(list.length - 1);
     body = (
       <Svg width={width} height={height}>
-        <Polyline points={list.map((_, i) => at(i).join(',')).join(' ')} fill="none" stroke="#D3202F" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
+        <Polyline points={list.map((_, i) => at(i).join(',')).join(' ')} fill="none" stroke="#C2006B" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
         <Circle cx={end[0]} cy={end[1]} r={7} fill="#0A56C4" stroke="#fff" strokeWidth={3} />
       </Svg>
     );

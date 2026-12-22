@@ -1,0 +1,259 @@
+// Drives the exported web app (npm run build:web) in Chromium. The map and weather services are mocked.
+// CHROMIUM_PATH picks another browser. Screenshots go to e2e/out.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const dist = join(root, 'dist');
+const out = join(root, 'e2e/out');
+assert.ok(existsSync(join(dist, 'index.html')), 'Run "npm run build:web" first');
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+// --- The site, served the way GitHub Pages does.
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const server = createServer((req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let file = path.startsWith('/snowflake/') ? join(dist, normalize(path.slice('/snowflake'.length))) : '';
+  if (file.endsWith('/')) file += 'index.html';
+  const found = file.startsWith(dist) && existsSync(file) && statSync(file).isFile();
+  if (!found) file = join(dist, '404.html');
+  if (!existsSync(file)) return res.writeHead(404).end();
+  res.writeHead(found ? 200 : 404, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+});
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+const home = `http://localhost:${server.address().port}/snowflake/`;
+
+// --- A small resort.
+const base = { lat: 42.49, lng: 44.49 }; // Gudauri
+const at = (x, y) => ({ lat: base.lat - y / 110540, lon: base.lng + x / (111320 * Math.cos((base.lat * Math.PI) / 180)) });
+const line = (id, tags, ...points) => ({ type: 'way', id, tags, geometry: points.map(([x, y]) => at(x, y)) });
+const run = (difficulty, name) => ({ 'piste:type': 'downhill', 'piste:difficulty': difficulty, name });
+const resort = {
+  elements: [
+    line(1, run('easy', 'Blue One'), [-800, -900], [-500, -300], [-200, 0], [0, 600]),
+    line(2, run('intermediate', 'Red Two'), [700, -900], [500, 0], [100, 600]),
+    line(3, run('advanced', 'Black Three'), [900, -900], [800, 0], [200, 700]),
+    line(4, { aerialway: 'gondola', name: 'Main Gondola' }, [0, 700], [0, -1000]),
+    { type: 'node', id: 5, ...at(-200, 60), tags: { tourism: 'alpine_hut', name: 'Hut' } },
+  ],
+};
+const forecast = {
+  elevation: 1234,
+  current: { temperature_2m: -7.4, wind_speed_10m: 21, weather_code: 73 },
+  daily: {
+    time: [0, 1, 2, 3, 4].map((d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)),
+    weather_code: [73, 3, 0, 45, 86], temperature_2m_max: [-3, -2, 1, 0, -5], temperature_2m_min: [-11, -9, -6, -8, -13],
+    snowfall_sum: [12.5, 0, 0, 1.4, 20], wind_gusts_10m_max: [45, 30, 20, 25, 60],
+  },
+};
+
+// --- The browser.
+const fromPlaywright = chromium.executablePath();
+const installed = ['/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
+// Without the full browser, Playwright itself finds its headless one.
+const executablePath = process.env.CHROMIUM_PATH || (process.env.CI || existsSync(fromPlaywright) ? undefined : installed);
+const browser = await chromium.launch({ executablePath });
+const context = await browser.newContext({
+  viewport: { width: 390, height: 800 }, locale: 'he-IL', timezoneId: 'Asia/Tbilisi', hasTouch: true, isMobile: true,
+  permissions: ['geolocation'], geolocation: { latitude: base.lat, longitude: base.lng, accuracy: 5 },
+});
+const page = await context.newPage();
+page.setDefaultTimeout(10000);
+
+const errors = [];
+const asked = [];
+page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+const backend = process.env.EXPO_PUBLIC_SUPABASE_URL;
+await context.route((url) => url.origin !== new URL(home).origin && url.protocol.startsWith('http'), (route) => {
+  const { host } = new URL(route.request().url());
+  asked.push(host);
+  if (host === 'nominatim.openstreetmap.org')
+    return route.fulfill({ json: [{ name: 'הר הבדיקה', display_name: 'הר הבדיקה, Test Valley, Testland', lat: String(base.lat), lon: String(base.lng) }] });
+  if (host.includes('overpass')) return route.fulfill({ json: resort });
+  if (host === 'api.open-meteo.com') return route.fulfill({ json: forecast });
+  if (!backend || host !== new URL(backend).host) errors.push(`unexpected request to ${host}`);
+  return route.abort();
+});
+
+const button = (name) => page.getByRole('button', { name });
+const tab = (name) => page.getByRole('tab', { name }).click();
+const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) });
+const text = () => page.evaluate(() => document.body.innerText);
+const saved = () => page.evaluate(() => new Promise((ok, no) => {
+  const open = indexedDB.open('snowflake', 1);
+  open.onerror = () => no(open.error);
+  open.onsuccess = () => {
+    const get = open.result.transaction('kv').objectStore('kv').get('data');
+    get.onsuccess = () => { open.result.close(); ok(get.result); };
+    get.onerror = () => no(get.error);
+  };
+}));
+const until = async (what, f, ms = 10000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await f();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`Timed out: ${what}`);
+    await page.waitForTimeout(200);
+  }
+};
+/** Shapes in the largest drawing on screen; icons are small. */
+const shapes = () => page.evaluate(() => {
+  const area = (e) => { const r = e.getBoundingClientRect(); return r.width * r.height; };
+  const svg = [...document.querySelectorAll('svg')].sort((a, b) => area(b) - area(a))[0];
+  return svg && area(svg) > 40000 ? svg.querySelectorAll('path, polyline, polygon, line').length : 0;
+});
+const fits = async (where) => {
+  const wide = await page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > w) return [`page is ${document.documentElement.scrollWidth} wide`];
+    // Content inside a sideways scroller or a drawing may be wider on purpose.
+    const inner = (e) => { for (let p = e; p; p = p.parentElement) if (p.tagName === 'svg' || /auto|scroll/.test(getComputedStyle(p).overflowX)) return true; return false; };
+    return [...document.querySelectorAll('#root *')].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width && r.height && (r.right > w + 1 || r.left < -1) && !inner(e);
+    }).slice(0, 3).map((e) => `${e.tagName} "${(e.textContent ?? '').slice(0, 40)}"`);
+  });
+  assert.deepEqual(wide, [], `${where} is wider than the screen`);
+};
+
+let failed = 0;
+async function step(name, f) {
+  try {
+    await f();
+    console.log(`ok   ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`FAIL ${name}\n     ${String(e.message).split('\n').slice(0, 12).join('\n     ')}`);
+    await shot(`failed-${failed}`).catch(() => {});
+    await page.reload().catch(() => {}); // so that an open dialog does not fail the next steps too
+  }
+}
+
+const tabs = ['מפה', 'הקלטה', 'תמונות', 'חברים', 'עוד'];
+try {
+  await step('opens in Hebrew, right to left', async () => {
+    await page.goto(home);
+    await page.getByRole('tab', { name: 'מפה' }).waitFor();
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).direction), 'rtl');
+    assert.equal(await page.getByRole('tab').count(), tabs.length);
+    await shot('1-start');
+  });
+  const drawn = async (name) => {
+    await until('the map is saved', async () => { const m = (await saved())?.map; return m?.name === name && m.ways.length === 4; });
+    await until('the map is drawn', async () => (await shapes()) >= 4);
+  };
+  await step('find a place by name', async () => {
+    await tab('מפה');
+    await button('בחירת אתר סקי').first().click();
+    await page.getByLabel('שם אתר הסקי').fill('Test');
+    await button('חיפוש').click();
+    await button(/הר הבדיקה/).first().click();
+    await drawn('הר הבדיקה');
+    assert.ok(asked.includes('nominatim.openstreetmap.org') && asked.some((h) => h.includes('overpass')));
+    await page.getByText('OpenStreetMap').first().waitFor();
+  });
+  await step('choose Gudauri from the list', async () => {
+    await button('בחירת אתר סקי').first().click();
+    await button(/גודאורי/).first().click();
+    await drawn('גודאורי');
+    await shot('2-map');
+  });
+  await step('where am I', async () => {
+    await button('איפה אני').click();
+    await page.waitForTimeout(1000);
+    await shot('3-here');
+  });
+  await step('add a point', async () => {
+    await button('נקודה חדשה').click();
+    await page.mouse.click(195, 380); // Then a tap on the map places it.
+    await page.getByLabel('הערה').fill('ליד הרכבל');
+    await shot('4-point');
+    await button('שמירה').click();
+    const [pin] = await until('the point is saved', async () => { const p = (await saved())?.pins; return p?.length && p; });
+    assert.equal(pin.note, 'ליד הרכבל');
+    assert.ok(Math.abs(pin.lat - base.lat) < 0.03 && Math.abs(pin.lng - base.lng) < 0.03, `point at ${pin.lat}, ${pin.lng}`);
+  });
+  await step('the map and the point survive a reload', async () => {
+    const before = asked.length;
+    await page.reload();
+    await tab('מפה');
+    await until('the map is drawn', async () => (await shapes()) >= 4);
+    const d = await saved();
+    assert.equal(d.pins.length, 1);
+    assert.equal(d.map.ways.length, 4);
+    assert.equal(asked.slice(before).filter((h) => /overpass|nominatim/.test(h)).length, 0, 'the saved map is not downloaded again');
+    await shot('5-reloaded');
+  });
+  await step('record a run', async () => {
+    await tab('הקלטה');
+    await button('התחלת הקלטה').click();
+    await button('סיום הקלטה').waitFor();
+    for (let i = 1; i <= 10; i++) {
+      const p = at(0, i * 20);
+      await context.setGeolocation({ latitude: p.lat, longitude: p.lon, accuracy: 5 });
+      await page.waitForTimeout(800);
+    }
+    await shot('6-recording');
+    await button('סיום הקלטה').click();
+    await button('התחלת הקלטה').waitFor();
+    const trip = (await saved()).trips.at(-1);
+    assert.ok(trip.stop > trip.start);
+    const km = await until('a distance on screen', async () => Number((await text()).match(/(\d+[.,]\d+)\s*ק[״"]מ(?!\S)/)?.[1].replace(',', '.') ?? 0));
+    assert.ok(km >= 0.1 && km <= 0.3, `${km} km for a 0.2 km run`);
+    await shot('7-recorded');
+  });
+  await step('take a photo with its location', async () => {
+    await tab('תמונות');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button('צילום עם מיקום').click()]);
+    await chooser.setFiles(join(root, 'assets/icon.png'));
+    const photo = await until('the photo has a location', async () => (await saved())?.photos.find((p) => p.lat != null));
+    assert.ok(Math.abs(photo.lat - base.lat) < 0.01);
+    await until('the photo is shown', () => page.evaluate(() => [...document.querySelectorAll('img')].some((i) => i.src.startsWith('blob:') && i.naturalWidth > 0)));
+    await shot('8-photo');
+  });
+  await step('friends', async () => {
+    await tab('חברים');
+    await page.waitForTimeout(500);
+    await shot('9-friends');
+    if (backend) assert.match(await text(), /Google|גוגל/);
+    else assert.match(await text(), /לא הוגדר|עדיין לא|לא זמינ|לא מוגדר|לא פעיל|לא מחובר|בקרוב/);
+  });
+  await step('weather, emergency details and packing list', async () => {
+    await tab('עוד');
+    await until('the temperature is shown', async () => /7(\.4)?/.test(await text()) && asked.includes('api.open-meteo.com'));
+    await page.getByRole('button', { name: 'חיוג 112' }).or(page.getByRole('link', { name: 'חיוג 112' })).first().waitFor();
+    await until('coordinates are shown', async () => /42\.4\d+[\s\S]{0,20}44\.4\d+/.test(await text()));
+    const item = page.getByRole('checkbox').first();
+    const name = await item.evaluate((e) => e.getAttribute('aria-label') || e.textContent);
+    assert.ok(!(await item.isChecked()));
+    await item.click();
+    await until('the item is ticked', () => item.isChecked());
+    await shot('10-more');
+    await page.waitForTimeout(300);
+    await page.reload();
+    await tab('עוד');
+    await until('the item is still ticked', () => page.getByRole('checkbox', { name, checked: true }).count());
+  });
+  await step('fits a narrow phone', async () => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    for (const name of tabs) {
+      await tab(name);
+      await page.waitForTimeout(300);
+      await shot(`narrow-${tabs.indexOf(name) + 1}`);
+      await fits(name);
+    }
+  });
+  await step('no errors in the page', () => assert.deepEqual(errors, []));
+} finally {
+  await browser.close();
+  server.close();
+}
+console.log(failed ? `${failed} failed. Screenshots: e2e/out` : 'All passed');
+process.exitCode = failed ? 1 : 0;

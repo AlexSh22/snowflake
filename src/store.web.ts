@@ -1,7 +1,7 @@
 import type { Photo, Pin, Point, SkiMap, Trip } from './types';
 
 /** Browser storage: everything is kept in memory and copied to IndexedDB after each change. */
-type Data = { next: number; trips: Trip[]; photos: Photo[]; pins: Pin[]; map: SkiMap | null };
+type Data = { next: number; trips: Trip[]; photos: Photo[]; pins: Pin[]; map: SkiMap | null; settings?: Record<string, unknown> };
 let data: Data = { next: 1, trips: [], photos: [], pins: [], map: null };
 const tracks = new Map<number, Point[]>();
 
@@ -78,3 +78,6 @@ export function deletePin(id: number) { data.pins = data.pins.filter((p) => p.id
 
 export const skiMap = () => data.map;
 export function saveSkiMap(m: SkiMap) { data.map = m; save(); }
+
+export const setting = <T>(key: string, fallback: T): T => (data.settings?.[key] as T | undefined) ?? fallback;
+export function saveSetting(key: string, value: unknown) { data.settings = { ...data.settings, [key]: value }; save(); }

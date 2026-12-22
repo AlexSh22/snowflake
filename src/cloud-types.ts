@@ -9,7 +9,10 @@ export type Member = { id: string; name: string; me: boolean; last: (Place & { t
 /** Items other members (or this user) shared. Ids are cloud ids, unrelated to local ids. */
 export type SharedPin = Omit<Pin, 'id'> & { id: string; by: string; mine: boolean };
 export type SharedPhoto = { id: string; by: string; mine: boolean; t: number; url: string; lat: number | null; lng: number | null; alt: number | null };
-export type Shared = { members: Member[]; pins: SharedPin[]; photos: SharedPhoto[] };
+/** One person's day in a trip. `day` is a local date, YYYY-MM-DD. Speed is left out on purpose. */
+export type DayStats = { day: string; km: number; down: number; runs: number };
+export type SharedDay = DayStats & { by: string; mine: boolean };
+export type Shared = { members: Member[]; pins: SharedPin[]; photos: SharedPhoto[]; days: SharedDay[] };
 
 export interface Cloud {
   /** False when the build has no backend settings. Every screen must work without it. */
@@ -31,6 +34,8 @@ export interface Cloud {
   removePin(id: string): Promise<void>;
   sharePhoto(group: string, p: { uri: string; t: number; lat: number | null; lng: number | null; alt: number | null }): Promise<void>;
   removePhoto(id: string): Promise<void>;
+  /** Saves this person's totals for a day, replacing earlier totals for it. */
+  shareDay(group: string, d: DayStats): Promise<void>;
   /** Off unless the person turns it on for this trip. `null` erases the stored position. */
   shareLocation(group: string, p: Point | null): Promise<void>;
 }

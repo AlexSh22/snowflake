@@ -35,7 +35,10 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test test/*.test.ts"
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "build:web": "BASE_URL=/snowflake expo export --platform web --clear && cp dist/index.html dist/404.html && cp assets/icon.png dist/icon.png && touch dist/.nojekyll",
+    "e2e": "node e2e/app.mjs",
+    "check-map": "node --experimental-strip-types scripts/check-map.ts"
   },
   "private": true
 }
