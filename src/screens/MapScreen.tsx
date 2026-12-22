@@ -191,7 +191,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
     for (const p of shared?.pins ?? [])
       if (!(p.mine && pins.some((x) => x.t === p.t))) out.push({ id: `spin:${p.id}`, kind: p.kind, lat: p.lat, lng: p.lng, label: `${kindName(p.kind)} של ${p.by}`, caption: p.by });
     for (const m of shared?.members ?? [])
-      if (!m.me && m.last) out.push({ id: `member:${m.id}`, kind: 'member', lat: m.last.lat, lng: m.last.lng, label: `${m.name}, ${ago(m.last.t)}`, caption: `${m.name}, ${ago(m.last.t)}`, old: Date.now() - m.last.t > 15 * 60000 });
+      if (!m.me && m.last) out.push({ id: `member:${m.id}`, kind: 'member', lat: m.last.lat, lng: m.last.lng, label: `${m.name}, ${ago(m.last.t)}`, caption: `${m.name}, ${ago(m.last.t)}`, old: Date.now() - m.last.t > 15 * 60000, color: m.color });
     return out;
   }, [photos, pins, shared, minute]);
 
@@ -314,7 +314,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
         {app.goal && <RoutePanel onWay={setWay} />}
         <Text style={s.safety}>המפה אינה מיועדת לבטיחות או לניווט מחוץ למסלולים.</Text>
         <View style={u.row}>
-          <View style={u.half}><Button label={waiting ? 'מאתר...' : 'איפה אני'} kind="go" onPress={whereAmI} disabled={waiting} /></View>
+          <View style={u.half}><Button label="איפה אני" kind="go" onPress={whereAmI} busy={waiting} /></View>
           <View style={u.half}>
             {app.goal ? <Button label="ניקוי מסלול" onPress={() => app.setGoal(null)} /> : <Button label="נקודה חדשה" onPress={startPlacing} disabled={placing} />}
           </View>
@@ -347,6 +347,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
         </View>
         {target && map && <Button label="מסלול לשם" kind="go" onPress={() => void directions()} />}
         {target && <Button label="גוגל מפות" onPress={() => void Linking.openURL(googleMaps(target))} />}
+        {target && !member && <Button label="שליחת הנקודה" onPress={() => { const what = pin ?? theirs!; setOpened(null); app.setSharing({ type: 'text', title: 'שליחת הנקודה', text: [`${kindName(what.kind)}${what.note ? `: ${what.note}` : ''}`, googleMaps(target)].join('\n') }); }} />}
         {pin && friends.group && <Button label={already ? 'הנקודה כבר בקבוצה' : `שיתוף עם הקבוצה ${friends.group.name}`} onPress={() => void sharePin()} disabled={already} />}
         <View style={u.row}>
           {(pin || theirs?.mine) && <View style={u.half}><Button label={pin ? 'מחיקה' : 'הסרה מהקבוצה'} kind="stop" onPress={removePin} /></View>}

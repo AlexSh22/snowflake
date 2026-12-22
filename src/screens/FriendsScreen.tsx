@@ -1,118 +1,57 @@
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { legs } from '../analyse';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Bars } from '../Charts';
 import { cloud } from '../cloud';
-import type { Provider } from '../cloud-types';
 import { Flake } from '../Scene';
-import * as store from '../store';
-import { stats } from '../track';
-import { ask, Button, C, Chip, Item, Toggle, u, web, when } from '../ui';
-import { ago, dayOf, useApp } from './app';
-import { shareMessage } from './share';
+import { ask, Avatar, avatarColor, Button, C, Chip, Item, Toggle, u, when } from '../ui';
+import { ago, dayOf, daySum, useApp } from './app';
 import { cloudFailed, cloudMessage, useFriends } from './trip-cloud';
 
 function SignIn() {
-  const { act, choose, loading } = useFriends();
-  const [busy, setBusy] = useState(false);
-  const [name, setName] = useState(() => store.setting('my-name', ''));
-  const [joining, setJoining] = useState(true);
-  const [code, setCode] = useState('');
-  const [trip, setTrip] = useState('');
-  const start = () => void act(joining ? 'ההצטרפות נכשלה' : 'פתיחת הטיול נכשלה', async () => {
-    store.saveSetting('my-name', name.trim());
-    await cloud.enter(name.trim(), 0);
-    choose((joining ? await cloud.joinGroup(code.trim()) : await cloud.createGroup(trip.trim())).id);
-  });
-  const go = (p: Provider) => {
-    setBusy(true);
-    // On the web the page leaves for the login and comes back to this tab.
-    if (web) store.saveSetting('open-tab', 'friends');
-    cloud.signIn(p).catch(cloudFailed('הכניסה נכשלה')).finally(() => setBusy(false));
-  };
-  const ready = !!name.trim() && !name.includes('@') && !!(joining ? code : trip).trim();
+  const { setWelcome } = useFriends();
   return (
-    <>
-      <View style={s.welcome}>
-        <View style={s.badge}><Flake size={64} color="#fff" turning /></View>
-        <Text style={s.big}>גולשים ביחד</Text>
-        <Text style={[u.text, { textAlign: 'center' }]}>רואים זה את זה במפה ואוספים את התמונות לאלבום אחד.</Text>
-      </View>
-      <View style={u.card}>
-        <Text style={u.h2}>איך קוראים לכם?</Text>
-        <TextInput accessibilityLabel="השם שלכם" placeholder="השם שהחברים יראו" placeholderTextColor={C.soft} value={name} onChangeText={setName} maxLength={40} autoComplete="name" style={u.input} />
-        <View style={u.row}>
-          <View style={u.half}><Chip label="יש לי קוד" on={joining} onPress={() => setJoining(true)} /></View>
-          <View style={u.half}><Chip label="טיול חדש" on={!joining} onPress={() => setJoining(false)} /></View>
-        </View>
-        {joining
-          ? <TextInput key="code" accessibilityLabel="קוד הטיול" placeholder="הקוד שקיבלתם מחבר" placeholderTextColor={C.soft} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} style={u.input} />
-          : <TextInput key="trip" accessibilityLabel="שם הטיול" placeholder="למשל גודאורי 2026" placeholderTextColor={C.soft} value={trip} onChangeText={setTrip} maxLength={60} style={u.input} />}
-        <Button label={loading ? 'רגע...' : joining ? 'הצטרפות לטיול' : 'פתיחת הטיול'} kind="go" onPress={start} disabled={busy || loading || !ready} />
-        <Text style={u.text}>בלי סיסמה ובלי הרשמה. הכניסה נשמרת במכשיר הזה. שום דבר לא משותף עד שבוחרים לשתף אותו.</Text>
-      </View>
-      {cloud.providers.length > 0 && (
-        <View style={u.card}>
-          <Text style={u.h2}>או עם חשבון קיים</Text>
-          {cloud.providers.map((p) => <Button key={p} label={p === 'google' ? 'כניסה עם Google' : 'כניסה עם Facebook'} onPress={() => go(p)} disabled={busy || loading} />)}
-        </View>
-      )}
-    </>
-  );
-}
-
-function AddGroup() {
-  const { act, choose, loading } = useFriends();
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const create = () => void act('פתיחת הקבוצה נכשלה', async () => { choose((await cloud.createGroup(name.trim())).id); setName(''); });
-  const join = () => void act('ההצטרפות נכשלה', async () => { choose((await cloud.joinGroup(code.trim())).id); setCode(''); });
-  return (
-    <View style={u.card}>
-      <Text style={u.h2}>הצטרפות לקבוצה</Text>
-      <TextInput accessibilityLabel="קוד קבוצה" placeholder="הקוד שקיבלתם" placeholderTextColor={C.soft} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} style={u.input} />
-      <Button label="הצטרפות" kind="go" onPress={join} disabled={loading || !code.trim()} />
-      <Text style={u.h2}>קבוצה חדשה</Text>
-      <TextInput accessibilityLabel="שם הקבוצה" placeholder="למשל בנסקו 2027" placeholderTextColor={C.soft} value={name} onChangeText={setName} maxLength={60} style={u.input} />
-      <Button label="פתיחת קבוצה" onPress={create} disabled={loading || !name.trim()} />
+    <View style={[u.card, { alignItems: 'center' }]}>
+      <View style={s.badge}><Flake size={52} color="#fff" turning /></View>
+      <Text style={s.big}>גולשים ביחד</Text>
+      <Text style={[u.text, { textAlign: 'center' }]}>רואים זה את זה במפה ואוספים את התמונות לאלבום אחד. צריך רק שם וקוד טיול.</Text>
+      <View style={{ alignSelf: 'stretch' }}><Button label="הצטרפות או טיול חדש" kind="go" onPress={() => setWelcome(true)} /></View>
     </View>
   );
 }
 
+type Measure = 'runs' | 'down' | 'km';
+const MEASURES: [Measure, string, (n: number) => string][] = [['runs', 'ירידות', (n) => String(n)], ['down', 'גובה', (n) => `${Math.round(n)} מ׳`], ['km', 'מרחק', (n) => `${n.toFixed(1)} ק״מ`]];
 function Days() {
   const { group, shared, act, loading } = useFriends();
   const { map, trips } = useApp();
+  const [measure, setMeasure] = useState<Measure>('down');
+  const [picked, setPicked] = useState('');
   const days = [...new Set((shared?.days ?? []).map((d) => d.day))].sort().reverse();
+  const day = days.includes(picked) ? picked : days[0];
   const share = () => {
     const today = dayOf(Date.now());
-    const mine = trips.filter((t) => dayOf(t.start) === today).map((t) => store.points(t.id)).filter((p) => p.length > 1);
-    if (!mine.length) return ask('אין הקלטה מהיום', 'הקליטו את היום בלשונית "הקלטה" ואז שתפו אותו.');
-    const sum = { day: today, km: 0, down: 0, runs: 0 };
-    for (const p of mine) {
-      const s = stats(p);
-      sum.km += s.km;
-      sum.down += s.down;
-      sum.runs += legs(p, map).filter((l) => l.kind === 'run').length;
-    }
-    sum.km = Math.round(sum.km * 100) / 100;
-    sum.down = Math.round(sum.down);
-    void act('שיתוף היום נכשל', () => cloud.shareDay(group!.id, sum));
+    const sum = daySum(trips, today, map);
+    if (!sum) return ask('אין הקלטה מהיום', 'הקליטו את היום בלשונית "הקלטה" ואז שתפו אותו.');
+    void act('שיתוף היום נכשל', () => cloud.shareDay(group!.id, { day: today, km: Math.round(sum.km * 100) / 100, down: Math.round(sum.down), runs: sum.runs }));
   };
-  const row = (cells: string[], head?: boolean) => (
-    <View key={cells.join()} style={s.tr}>
-      {cells.map((c, i) => <View key={i} style={i ? s.td : s.who}><Text numberOfLines={1} style={head ? s.th : s.cell}>{c}</Text></View>)}
-    </View>
-  );
+  const color = (name: string) => avatarColor(shared?.members.find((m) => m.name === name)?.color ?? 7);
+  const text = MEASURES.find(([m]) => m === measure)![2];
   return (
     <View style={u.card}>
       <Text style={u.h2}>הימים שלנו</Text>
-      {days.map((d) => (
-        <View key={d}>
-          {row([d === dayOf(Date.now()) ? 'היום' : `${Number(d.slice(8))}.${Number(d.slice(5, 7))}`, 'ירידות', 'גובה, מ׳', 'ק״מ'], true)}
-          {shared!.days.filter((x) => x.day === d).sort((a, b) => b.down - a.down).map((x) => row([x.by, String(x.runs), String(Math.round(x.down)), x.km.toFixed(1)]))}
-        </View>
-      ))}
+      {days.length > 0 && (
+        <>
+          <View style={u.row}>{MEASURES.map(([m, label]) => <View key={m} style={u.half}><Chip label={label} on={m === measure} onPress={() => setMeasure(m)} /></View>)}</View>
+          {days.length > 1 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {days.map((d) => <Chip key={d} label={d === dayOf(Date.now()) ? 'היום' : `${Number(d.slice(8))}.${Number(d.slice(5, 7))}`} on={d === day} onPress={() => setPicked(d)} />)}
+            </ScrollView>
+          )}
+          <Bars id={`${day} ${measure}`} list={shared!.days.filter((x) => x.day === day).sort((a, b) => b[measure] - a[measure]).map((x, i) => ({ id: `${x.by}${i}`, name: x.mine ? `${x.by} (אתם)` : x.by, value: x[measure], text: text(x[measure]), color: color(x.by) }))} />
+        </>
+      )}
       {!days.length && <Text style={u.text}>עוד לא שותפו ימים.</Text>}
-      <Button label="שיתוף היום שלי" onPress={share} disabled={loading} />
+      <Button label="שיתוף היום שלי" onPress={share} busy={loading} />
       <Text style={u.text}>נשלחים רק מספר הירידות, הגובה והמרחק. לחיצה נוספת מעדכנת את הסיכום.</Text>
     </View>
   );
@@ -124,10 +63,10 @@ function GroupCards() {
   if (!group) return null;
   const others = shared?.members.filter((m) => !m.me).map((m) => m.name) ?? [];
   const on = sharing === group.id;
-  const invite = () =>
-    shareMessage(`הצטרפו לטיול "${group.name}" באפליקציית Snowflake.\nהקוד: ${group.code}\nלאנדרואיד: https://github.com/AlexSh22/snowflake/releases/latest/download/snowflake.apk\nבדפדפן: https://alexsh22.github.io/snowflake/`)
-      .then((r) => { if (r === 'copied') ask('ההזמנה הועתקה', 'הדביקו אותה בהודעה לחברים.'); })
-      .catch(() => ask('השיתוף נכשל', `שלחו לחברים את הקוד ${group.code}`));
+  const invite = () => app.setSharing({
+    type: 'text', title: 'הזמנה לטיול',
+    text: `הצטרפו לטיול "${group.name}" באפליקציית Snowflake.\nהקוד: ${group.code}\nלאנדרואיד: https://github.com/AlexSh22/snowflake/releases/latest/download/snowflake.apk\nבדפדפן, עם הקוד כבר בפנים: https://alexsh22.github.io/snowflake/#join-${group.code}`,
+  });
   const leave = () =>
     ask(`לעזוב את ${group.name}?`, 'לא תראו יותר את מה ששותף בקבוצה. מה ששמור במכשיר יישאר.', [{
       label: 'עזיבת הקבוצה', kind: 'stop', onPress: () => void act('העזיבה נכשלה', async () => { if (on) await stopSharing(); await cloud.leaveGroup(group.id); }),
@@ -159,8 +98,13 @@ function GroupCards() {
         <Text style={u.h2}>חברים בקבוצה</Text>
         <View>
           {shared?.members.map((m) => (
-            <Item key={m.id} title={m.me ? `${m.name} (אתם)` : m.name} detail={m.last ? `מיקום אחרון ${ago(m.last.t)}` : 'לא משתפים מיקום'}
-              onPress={m.last && !m.me ? () => app.showOnMap([m.last!]) : undefined} />
+            <View key={m.id} style={s.member}>
+              <Avatar name={m.name} color={m.color} />
+              <View style={{ flex: 1 }}>
+                <Item title={m.me ? `${m.name} (אתם)` : m.name} detail={m.last ? `מיקום אחרון ${ago(m.last.t)}` : 'לא משתפים מיקום'}
+                  onPress={m.last && !m.me ? () => app.showOnMap([m.last!]) : undefined} />
+              </View>
+            </View>
           ))}
         </View>
         {!shared && loading && <ActivityIndicator color={C.blue} />}
@@ -191,7 +135,6 @@ function GroupCards() {
 
 export function FriendsScreen() {
   const f = useFriends();
-  const [adding, setAdding] = useState(false);
   if (!cloud.configured)
     return (
       <ScrollView contentContainerStyle={u.page}>
@@ -213,7 +156,6 @@ export function FriendsScreen() {
     <ScrollView contentContainerStyle={u.page} keyboardShouldPersistTaps="handled">
       {!f.user ? <SignIn /> : (
         <>
-          <Text style={u.text}>{`מחוברים בשם ${f.user.name}`}</Text>
           {!!f.error && (
             <>
               <Text accessibilityRole="alert" style={u.error}>{f.error}</Text>
@@ -222,7 +164,7 @@ export function FriendsScreen() {
           )}
           {f.groups.length > 1 && <View style={u.chips}>{f.groups.map((g) => <Chip key={g.id} label={g.name} on={g.id === f.group?.id} onPress={() => f.choose(g.id)} />)}</View>}
           <GroupCards />
-          {f.group && !adding ? <Button label="קבוצה נוספת" onPress={() => setAdding(true)} /> : (!f.loading || f.groups.length > 0 || adding) && <AddGroup />}
+          {(!!f.group || !f.loading) && <Button label={f.group ? 'טיול נוסף' : 'הצטרפות או טיול חדש'} icon="plus" kind={f.group ? 'plain' : 'go'} onPress={() => f.setWelcome(true)} />}
           {!f.group && f.loading && <ActivityIndicator color={C.blue} />}
           <Button label="יציאה מהחשבון" onPress={() => void signOut()} />
         </>
@@ -232,7 +174,7 @@ export function FriendsScreen() {
 }
 
 const s = StyleSheet.create({
-  welcome: { alignItems: 'center', gap: 8, paddingVertical: 10 },
+  member: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   badge: { width: 104, height: 104, borderRadius: 52, backgroundColor: C.blue, borderWidth: 5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 26px #1B4F8A59' },
   big: { fontSize: 30, fontWeight: '800', color: C.ink },
   code: { fontSize: 34, fontWeight: '800', letterSpacing: 4, color: C.ink, textAlign: 'center', backgroundColor: C.tint, borderRadius: 12, paddingVertical: 10 },

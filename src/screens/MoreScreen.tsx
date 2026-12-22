@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { setMotion, useMotion } from '../motion';
 import * as recorder from '../recorder';
 import * as store from '../store';
 import type { Point } from '../types';
-import { ask, Button, C, Chip, Icon, Toggle, u, when } from '../ui';
+import { ask, Button, C, Chip, Icon, Toggle, u, web, when } from '../ui';
 import { weather, type Weather } from '../weather';
 import { googleMaps, useApp } from './app';
 import { shareMessage } from './share';
@@ -205,16 +205,27 @@ function Look() {
   );
 }
 
-export function MoreScreen() {
-  return (
-    <ScrollView contentContainerStyle={u.page} keyboardShouldPersistTaps="handled">
-      <Emergency />
-      <Forecast />
-      <PackingList />
-      <Look />
-    </ScrollView>
-  );
-}
+const page = (name: string, body: ReactNode) => <ScrollView key={name} contentContainerStyle={u.page} keyboardShouldPersistTaps="handled">{body}</ScrollView>;
+export const WeatherScreen = () => page('weather', <Forecast />);
+export const PackingScreen = () => page('packing', <PackingList />);
+export const EmergencyScreen = () => page('emergency', <Emergency />);
+export const SettingsScreen = () => page('settings', (
+  <>
+    <Look />
+    {!web && (
+      <View style={u.card}>
+        <Text style={u.h2}>הקלטה עם מסך נעול</Text>
+        <Text style={u.text}>בהגדרות הטלפון בחרו סוללה ואז "ללא הגבלה", כדי ש-Android לא יעצור את ההקלטה.</Text>
+        <Button label="הגדרות סוללה והרשאות" onPress={() => void Linking.openSettings()} />
+      </View>
+    )}
+    <View style={u.card}>
+      <Text style={u.h2}>על האפליקציה</Text>
+      <Text style={u.text}>Snowflake היא אפליקציה פרטית לטיולי סקי עם חברים. המפה מ-OpenStreetMap, התחזית מ-Open-Meteo. היא לא מיועדת לבטיחות או לניווט מחוץ למסלולים.</Text>
+      <Button label="הגרסה האחרונה" icon="download" onPress={() => void Linking.openURL('https://github.com/AlexSh22/snowflake/releases/latest')} />
+    </View>
+  </>
+));
 
 const s = StyleSheet.create({
   sos: { minHeight: 76, borderRadius: 14, backgroundColor: C.red, alignItems: 'center', justifyContent: 'center' },

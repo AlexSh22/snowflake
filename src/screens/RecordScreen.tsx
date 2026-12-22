@@ -1,20 +1,22 @@
 import { useMemo, useState } from 'react';
-import { Animated, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { legs } from '../analyse';
 import * as files from '../files';
 import { Press, useLoop, useMotion } from '../motion';
 import * as recorder from '../recorder';
 import * as store from '../store';
 import { gpx, stats } from '../track';
+import { AltitudeChart, CountUp } from '../Charts';
 import { TrackLine } from '../TrackLine';
 import { ask, Button, C, Chip, u, web, when } from '../ui';
-import { dayOf, problem, useApp } from './app';
+import { dayOf, daySum, problem, useApp } from './app';
+import { useFriends } from './trip-cloud';
 import { StopCard } from './StopCard';
 
-function Figure({ value, unit, label }: { value: string; unit: string; label: string }) {
+function Figure({ value, unit, label, digits, id }: { value: number; unit: string; label: string; digits?: number; id: unknown }) {
   return (
     <View style={s.figure}>
-      <Text style={s.value}>{value}<Text style={s.unit}> {unit}</Text></Text>
+      <Text style={s.value}><CountUp value={value} digits={digits} id={id} /><Text style={s.unit}> {unit}</Text></Text>
       <Text style={s.label}>{label}</Text>
     </View>
   );
@@ -38,7 +40,8 @@ function RecordButton({ live, disabled, onPress }: { live: boolean; disabled: bo
 }
 
 export function RecordScreen() {
-  const { tick, trips, live, broken, busy, run, refresh, map, showOnMap, routeTrip, setRouteTrip } = useApp();
+  const { tick, trips, live, broken, busy, run, refresh, map, showOnMap, routeTrip, setRouteTrip, setSharing, setReplay } = useApp();
+  const { user } = useFriends();
   const [picked, setPicked] = useState<number | null>(null);
   const [all, setAll] = useState(false);
   const trip = trips.find((t) => t.id === picked) ?? trips[0];
@@ -60,6 +63,12 @@ export function RecordScreen() {
       problem(r);
     });
   const share = () => run('השיתוף נכשל', () => files.shareText(`snowflake-${trip.id}.gpx`, gpx(points), 'application/gpx+xml'));
+  const shareDay = () => {
+    const sum = daySum(trips, dayOf(trip.start), map);
+    if (!sum) return;
+    const d = new Date(trip.start);
+    setSharing({ type: 'day', card: { ...sum, place: map?.name ?? 'Snowflake', name: user?.name, date: `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}` } });
+  };
   const remove = () =>
     ask('למחוק את ההקלטה?', 'אי אפשר לשחזר אותה.', [{
       label: 'מחיקה', kind: 'stop', onPress: () => {
@@ -91,19 +100,24 @@ export function RecordScreen() {
         <>
           <View style={u.card}>
             <Text style={u.h2}>{now ? 'ההקלטה הנוכחית' : `הקלטה מ-${when(trip.start)}`}</Text>
-            {points.length > 1 && <TrackLine points={points} />}
+            {points.length > 1 && !points.some((p) => p.alt != null) && <TrackLine points={points} />}
+            {points.some((p) => p.alt != null) && points.length > 1 && <AltitudeChart points={points} legs={parts} />}
             <View style={s.figures}>
-              <Figure value={sum.km.toFixed(2)} unit="ק״מ" label="מרחק" />
-              <Figure value={String(Math.round(sum.down))} unit="מ׳" label="ירידה מצטברת" />
-              <Figure value={String(Math.round(sum.top))} unit="קמ״ש" label="מהירות שיא" />
-              <Figure value={String(Math.round(sum.minutes))} unit="דק׳" label="זמן" />
-              <Figure value={String(points.length)} unit="" label="נקודות GPS" />
-              <Figure value={String(Math.round(sum.gap))} unit="שנ׳" label="ההפסקה הארוכה" />
+              <Figure id={trip.id} value={sum.km} digits={2} unit="ק״מ" label="מרחק" />
+              <Figure id={trip.id} value={sum.down} unit="מ׳" label="ירידה מצטברת" />
+              <Figure id={trip.id} value={sum.top} unit="קמ״ש" label="מהירות שיא" />
+              <Figure id={trip.id} value={sum.minutes} unit="דק׳" label="זמן" />
+              <Figure id={trip.id} value={points.length} unit="" label="נקודות GPS" />
+              <Figure id={trip.id} value={sum.gap} unit="שנ׳" label="ההפסקה הארוכה" />
             </View>
             <Text style={u.text}>
               {points.length < 2 ? (now ? 'ממתין ל-GPS. צאו למקום פתוח.' : 'לא נקלטו נקודות GPS בהקלטה הזאת.') : sum.gap > 60 ? (web ? 'היו הפסקות בהקלטה.' : 'היו הפסקות בהקלטה. בדקו את הגדרת הסוללה.') : 'ההקלטה רציפה.'}
               {last?.acc != null ? ` דיוק אחרון: ${Math.round(last.acc)} מ׳.` : ''}
             </Text>
+            <View style={u.row}>
+              <View style={u.half}><Button label="שיתוף היום" kind="go" onPress={shareDay} disabled={points.length < 2} /></View>
+              {!now && <View style={u.half}><Button label="היום מחדש" icon="play" onPress={() => setReplay(trip.id)} disabled={points.length < 2} /></View>}
+            </View>
             <Button label="הצגה במפה" onPress={() => showOnMap(points, trip.id)} disabled={points.length < 2} />
             {!now && (
               <View style={u.row}>
@@ -140,12 +154,6 @@ export function RecordScreen() {
         <Text style={u.text}>התחילו הקלטה בתחילת היום. בסופו יופיעו כאן המרחק, הירידה המצטברת והמסלולים.</Text>
       )}
 
-      {!web && (
-        <>
-          <Button label="הגדרות סוללה והרשאות" onPress={() => void Linking.openSettings()} />
-          <Text style={u.text}>בחרו סוללה ואז "ללא הגבלה", כדי ש-Android לא יעצור את ההקלטה.</Text>
-        </>
-      )}
     </ScrollView>
   );
 }

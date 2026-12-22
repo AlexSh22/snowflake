@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, Platform, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { tick } from './haptics';
 import * as store from './store';
 
 const native = Platform.OS !== 'web';
@@ -71,7 +72,29 @@ export function Press({ style, children, disabled, ...rest }: Omit<PressableProp
   const to = (toValue: number) => { if (!still()) Animated.spring(v, { toValue, friction: 6, tension: 220, useNativeDriver: native }).start(); };
   return (
     <Animated.View style={{ transform: [{ scale: v }] }}>
-      <Pressable {...rest} disabled={disabled} onPressIn={() => to(0.96)} onPressOut={() => to(1)} style={({ pressed }) => [style, disabled ? { opacity: 0.55 } : pressed && { opacity: 0.88 }]}>{children}</Pressable>
+      <Pressable {...rest} disabled={disabled} onPressIn={() => { to(0.95); tick(); }} onPressOut={() => to(1)} style={({ pressed }) => [style, disabled ? { opacity: 0.55 } : pressed && { opacity: 0.88 }]}>{children}</Pressable>
     </Animated.View>
   );
+}
+
+/** Runs `frame` with 0 to 1 over `ms`, once each time `key` changes. Jumps to the end when motion is off. */
+export function useSweep(key: unknown, ms: number) {
+  const [k, set] = useState(1);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current && key == null) { first.current = false; return; }
+    first.current = false;
+    if (still() || key == null) { set(1); return; }
+    const t0 = Date.now();
+    let id = 0;
+    const step = () => {
+      const p = Math.min(1, (Date.now() - t0) / ms);
+      set(1 - (1 - p) ** 3);
+      if (p < 1) id = requestAnimationFrame(step);
+    };
+    set(0);
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [key, ms]);
+  return k;
 }

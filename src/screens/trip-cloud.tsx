@@ -30,6 +30,9 @@ export const cloudFailed = (title: string) => (e: unknown) => ask(title, cloudMe
 
 function useValue() {
   const [user, setUser] = useState<User | null>(null);
+  /** False until the saved login has been read. */
+  const [known, setKnown] = useState(false);
+  const [welcome, setWelcome] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
   const [chosen, setChosen] = useState<string>(() => store.setting('group', ''));
   const [data, setData] = useState<{ group: string; shared: Shared } | null>(null);
@@ -59,7 +62,8 @@ function useValue() {
   useEffect(() => {
     if (!cloud.configured) return;
     return cloud.onUser((u) => {
-      setUser((old) => (old?.id === u?.id && old?.name === u?.name ? old : u));
+      setUser((old) => (old?.id === u?.id && old?.name === u?.name && old?.color === u?.color ? old : u));
+      setKnown(true);
       if (!u) { setGroups([]); setData(null); setSharing(null); setError(''); }
     });
   }, []);
@@ -131,13 +135,14 @@ function useValue() {
     if (on) { setSharing(groupId); return; }
     stopSharing().catch((e) => ask('השיתוף הופסק', `המכשיר כבר לא שולח מיקום, אבל המיקום האחרון עדיין שמור בקבוצה. הוא יימחק כשיהיה חיבור. ${cloudMessage(e)}`));
   };
+  const startSharing = (id: string) => setSharing(id);
   /** Runs a change in the cloud, then loads the result. */
   const act = async (title: string, job: () => Promise<unknown>) => {
     setLoading(true);
     try { await job(); await reload(); return true; } catch (e) { cloudFailed(title)(e); return false; } finally { setLoading(false); }
   };
 
-  return { user, groups, group, choose, shared, error, loading, sharing, sendError, setLocation, stopSharing, reload, act };
+  return { user, known, welcome, setWelcome, startSharing, groups, group, choose, shared, error, loading, sharing, sendError, setLocation, stopSharing, reload, act };
 }
 const Context = createContext<ReturnType<typeof useValue> | null>(null);
 export const useFriends = () => useContext(Context)!;

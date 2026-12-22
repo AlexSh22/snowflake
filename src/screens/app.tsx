@@ -10,8 +10,11 @@ import * as store from '../store';
 import { graph, ideas, stopped, type Graph, type Ideas, type MaxLevel } from '../route';
 import type { Photo, Place, Point, SkiMap, Trip } from '../types';
 import { ask, web } from '../ui';
+import type { DayCard } from '../card';
+import { stats } from '../track';
+import type { Shareable } from './ShareSheet';
 
-export type Tab = 'map' | 'record' | 'photos' | 'friends' | 'more';
+export type Tab = 'map' | 'record' | 'photos' | 'friends' | 'weather' | 'packing' | 'settings' | 'emergency';
 export type OpenPhoto = { local: Photo } | { shared: SharedPhoto };
 
 const settings = web ? [] : [{ label: 'הגדרות', kind: 'go' as const, onPress: () => void Linking.openSettings() }];
@@ -37,6 +40,14 @@ export function ago(t: number) {
 }
 export const googleMaps = (p: Place) => `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 
+/** Everything recorded on one local day, across its recordings. Null when there is nothing to show. */
+export function daySum(trips: Trip[], day: string, map: SkiMap | null): Pick<DayCard, 'points' | 'legs' | 'km' | 'down' | 'runs'> | null {
+  const tracks = trips.filter((t) => dayOf(t.start) === day).sort((a, b) => a.start - b.start).map((t) => store.points(t.id)).filter((p) => p.length > 1);
+  if (!tracks.length) return null;
+  const sums = tracks.map(stats), parts = tracks.flatMap((p) => legs(p, map));
+  return { points: tracks.flat(), legs: parts, km: sums.reduce((n, s) => n + s.km, 0), down: sums.reduce((n, s) => n + s.down, 0), runs: parts.filter((l) => l.kind === 'run').length };
+}
+
 /** Where to ski. `t` is set when the place is a person's last position. */
 export type Goal = { to: Place; label: string; from: Place; t?: number };
 let kept: { map: SkiMap; closed: string[]; graphs: Partial<Record<MaxLevel, Graph>> } | null = null;
@@ -58,6 +69,8 @@ function useValue() {
   const [routeTrip, setRouteTrip] = useState<number | null>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
   const [photo, openPhoto] = useState<OpenPhoto | null>(null);
+  const [sharing, setSharing] = useState<Shareable | null>(null);
+  const [replay, setReplay] = useState<number | null>(null);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
 
   const { trips, photos, pins, live } = useMemo(
@@ -170,7 +183,7 @@ function useValue() {
   return {
     tab, setTab, tick, refresh, busy, run, broken, recording, trips, photos, pins, live, map, saveMap,
     routeTrip, setRouteTrip, focus, setFocus, photo, openPhoto, camera, showOnMap,
-    level, chooseLevel, goal, setGoal, goTo, stop, setStop, closed, setClosed,
+    level, chooseLevel, goal, setGoal, goTo, sharing, setSharing, replay, setReplay, stop, setStop, closed, setClosed,
   };
 }
 const Context = createContext<ReturnType<typeof useValue> | null>(null);

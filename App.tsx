@@ -1,26 +1,30 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Animated, BackHandler, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Enter, Pop, useLoop, useMotion } from './src/motion';
 import { Flake, HeaderScene, Scene } from './src/Scene';
 import { AppProvider, useApp, type Tab } from './src/screens/app';
 import { FriendsScreen } from './src/screens/FriendsScreen';
 import { MapScreen } from './src/screens/MapScreen';
-import { MoreScreen } from './src/screens/MoreScreen';
+import { Drawer } from './src/screens/Drawer';
+import { EmergencyScreen, PackingScreen, SettingsScreen, WeatherScreen } from './src/screens/MoreScreen';
+import { Replay } from './src/screens/Replay';
+import { ShareSheet } from './src/screens/ShareSheet';
+import { Welcome } from './src/screens/Welcome';
 import { PhotoSheet } from './src/screens/PhotoSheet';
 import { PhotosScreen } from './src/screens/PhotosScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { FriendsProvider } from './src/screens/trip-cloud';
 import * as store from './src/store';
-import { ask, Button, C, Dialogs, Icon, u, web, type IconName } from './src/ui';
+import { ask, Button, C, Dialogs, Icon, IconButton, u, web, type IconName } from './src/ui';
 
 if (web) {
   document.documentElement.dir = 'rtl';
   document.documentElement.lang = 'he';
 }
 
-const TABS: [Tab, string, IconName][] = [['map', 'מפה', 'map'], ['record', 'הקלטה', 'record'], ['photos', 'תמונות', 'photo'], ['friends', 'חברים', 'friends'], ['more', 'עוד', 'more']];
+const TABS: [Tab, string, IconName][] = [['map', 'מפה', 'map'], ['record', 'הקלטה', 'record'], ['photos', 'תמונות', 'photo'], ['friends', 'חברים', 'friends']];
 
 function LiveDot() {
   const { run } = useMotion();
@@ -30,17 +34,31 @@ function LiveDot() {
 
 function Main() {
   const { tab, setTab, recording } = useApp();
+  const [menu, setMenu] = useState(false);
+  // Android's back button returns to the map before it closes the app.
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { if (tab === 'map') return false; setTab('map'); return true; });
+    return () => back.remove();
+  }, [tab, setTab]);
+  const swipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dx < -18 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderGrant: () => setMenu(true),
+  }), []);
   useEffect(() => {
     if (store.setting<string>('open-tab', '') === 'friends') { store.saveSetting('open-tab', ''); setTab('friends'); }
   }, [setTab]);
   return (
     <>
-      <View style={s.head}>
+      <View style={s.head} {...swipe.panHandlers}>
         <HeaderScene />
         <View style={s.brand}>
+          <IconButton name="more" label="תפריט" onPress={() => setMenu(true)} color="#fff" back="#FFFFFF26" />
           <Flake size={28} color="#fff" turning={recording} />
           <Text accessibilityRole="header" style={s.title}>Snowflake</Text>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="חירום" onPress={() => setTab('emergency')} style={({ pressed }) => [s.sos, pressed && { opacity: 0.8 }]}>
+          <Icon name="aid" size={18} color="#fff" width={3.4} /><Text style={s.sosText}>חירום</Text>
+        </Pressable>
         {recording && (
           <View style={s.live}>
             <LiveDot />
@@ -58,7 +76,10 @@ function Main() {
               {tab === 'record' && <RecordScreen />}
               {tab === 'photos' && <PhotosScreen />}
               {tab === 'friends' && <FriendsScreen />}
-              {tab === 'more' && <MoreScreen />}
+              {tab === 'weather' && <WeatherScreen />}
+              {tab === 'packing' && <PackingScreen />}
+              {tab === 'settings' && <SettingsScreen />}
+              {tab === 'emergency' && <EmergencyScreen />}
             </Enter>
           </>
         )}
@@ -75,6 +96,10 @@ function Main() {
         })}
       </View>
       <PhotoSheet />
+      <ShareSheet />
+      <Replay />
+      <Drawer open={menu} onClose={() => setMenu(false)} />
+      <Welcome />
     </>
   );
 }
@@ -123,8 +148,10 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   head: { minHeight: 64, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, backgroundColor: C.blue, paddingHorizontal: 16, paddingVertical: 8 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sos: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: C.red, borderRadius: 22, paddingHorizontal: 14, borderWidth: 2, borderColor: '#fff' },
+  sosText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   title: { color: '#fff', fontSize: 24, fontWeight: '800' },
-  live: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  live: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 7 },
   liveDot: { width: 11, height: 11, borderRadius: 6, backgroundColor: C.red, borderWidth: 1.5, borderColor: '#fff' },
   liveText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   body: { flex: 1, backgroundColor: '#fff' },

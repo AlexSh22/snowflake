@@ -5,7 +5,7 @@
 - **מפה**: בוחרים אתר סקי, והמסלולים והרכבלים נשמרים בטלפון. אפשר לראות איפה אתם ולסמן נקודות, למשל מקום מפגש.
 - **הקלטה**: מסלול GPS עם מרחק, ירידה ומהירות. באנדרואיד ההקלטה ממשיכה גם כשהמסך נעול.
 - **תמונות**: כל תמונה נשמרת עם המיקום שבו צולמה.
-- **חברים**: טיול משותף עם נקודות, תמונות ומיקום. דורש התחברות, ופועל רק אחרי [ההגדרה החד־פעמית](docs/login-setup.md).
+- **חברים**: טיול משותף עם נקודות, תמונות ומיקום. נכנסים עם שם וקוד טיול, בלי סיסמה.
 - **עוד**: מזג אוויר, פרטים לשעת חירום ורשימת ציוד.
 
 ## התקנה באנדרואיד
@@ -43,5 +43,7 @@ Expo SDK 58, React Native and react-native-web, TypeScript.
 
 - `.github/workflows/apk.yml` builds the APK and adds it to Releases.
 - `.github/workflows/pages.yml` tests the site and publishes it to the `gh-pages` branch. In the repository settings, under Pages, choose **Deploy from a branch**, `gh-pages`, `/ (root)`.
-- Login and shared trips need a Supabase project: see [docs/login-setup.md](docs/login-setup.md). The builds read `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` from the repository variables. Both end up in the public app, so use the publishable key only.
+- Shared trips use the Supabase project in `src/cloud-config.ts`. To set up another one, see [docs/login-setup.md](docs/login-setup.md). The repository variables `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` override it. Both end up in the public app, so use the publishable key only.
 - The APK is signed with the public test key of the Expo template. Anyone can sign an update with it, so use a private key before sharing the app beyond friends.
+
+More: [testing](docs/testing.md), [design notes](docs/design.md), [database and login](docs/login-setup.md).

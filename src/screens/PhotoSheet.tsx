@@ -7,7 +7,6 @@ import * as store from '../store';
 import type { SkiMap } from '../types';
 import { ask, Button, C, Sheet, u, when } from '../ui';
 import { failed, googleMaps, useApp } from './app';
-import { sharePhotoFile } from './share';
 import { useFriends } from './trip-cloud';
 
 export function LocalImage({ uri, style, contain }: { uri: string; style: StyleProp<ImageStyle>; contain?: boolean }) {
@@ -43,16 +42,13 @@ export function PhotoSheet() {
   const at = p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null;
   const already = !!local && !!friends.shared?.photos.some((x) => x.mine && x.t === local.t);
 
-  const share = async () => {
-    setBusy(true);
-    try {
-      await sharePhotoFile(local ? await files.showPhoto(local.uri) : shared!.url, `snowflake-${p.t}`);
-    } catch (e) {
+  const share = () => {
+    void (async () => {
+      const uri = local ? await files.showPhoto(local.uri) : shared!.url;
       close();
-      failed('השיתוף נכשל')(e);
-    } finally {
-      setBusy(false);
-    }
+      const way = at && nearest(app.map, at);
+      app.setSharing({ type: 'photo', uri, title: way ? way.name : app.map?.name ?? 'Snowflake', detail: [way && app.map?.name, p.alt != null && `גובה ${Math.round(p.alt)} מ׳`, when(p.t)].filter(Boolean).join(', ') });
+    })().catch(failed('השיתוף נכשל'));
   };
   const remove = () => {
     close();

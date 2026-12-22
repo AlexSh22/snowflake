@@ -64,6 +64,8 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 page.setDefaultTimeout(10000);
+// Browsers in tests have no height, so it follows the position: 200 m south is 100 m down.
+await page.addInitScript(() => Object.defineProperty(GeolocationCoordinates.prototype, 'altitude', { get() { return 2300 + (this.latitude - 42.49) * 55000; } }));
 
 const errors = [];
 const asked = [];
@@ -71,8 +73,9 @@ page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
 page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
 // A pretend Supabase with one trip, for builds that have a backend. No real one is ever contacted.
 const me = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', is_anonymous: true, user_metadata: {} };
-const trip = { id: '00000000-0000-4000-8000-0000000000aa', name: 'גודאורי 2026', code: 'ABCD2345' };
-let joined = false;
+const trip = { id: '00000000-0000-4000-8000-0000000000aa', name: 'גודאורי 2026', code: 'ABCD234567' };
+let joined = false, erased = false;
+const positions = [];
 function supabase(route) {
   const request = route.request();
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -91,7 +94,13 @@ function supabase(route) {
     return answer(trip);
   }
   if (path.endsWith('/groups')) return answer(joined ? [trip] : []);
-  if (path.endsWith('/group_members')) return answer([{ user_id: me.id, profiles: { name: me.user_metadata.name } }, { user_id: 'other', profiles: { name: 'דנה' } }]);
+  if (path.endsWith('/positions')) {
+    if (request.method() === 'POST') positions.push(request.postDataJSON());
+    if (request.method() === 'DELETE') erased = true;
+    return answer(request.method() === 'GET' ? [{ user_id: 'other', lat: base.lat + 0.004, lng: base.lng + 0.004, t: Date.now() - 120000 }] : []);
+  }
+  if (path.endsWith('/day_stats')) return answer([{ user_id: me.id, day: '2026-12-22', km: 18.4, down: 3120, runs: 9 }, { user_id: 'other', day: '2026-12-22', km: 22.1, down: 2750, runs: 11 }]);
+  if (path.endsWith('/group_members')) return answer([{ user_id: me.id, profiles: { name: me.user_metadata.name, color: me.user_metadata.color } }, { user_id: 'other', profiles: { name: 'דנה', color: 5 } }]);
   return answer([]);
 }
 const backend = process.env.EXPO_PUBLIC_SUPABASE_URL || /https:\/\/\w+\.supabase\.co/.exec(readFileSync(join(root, 'src/cloud-config.ts'), 'utf8'))?.[0];
@@ -108,7 +117,7 @@ await context.route((url) => url.origin !== new URL(home).origin && url.protocol
   return route.abort();
 });
 
-const button = (name) => page.getByRole('button', { name });
+const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const tab = (name) => page.getByRole('tab', { name }).click();
 const shot = (name) => page.screenshot({ path: join(out, `${name}.png`) });
 const text = () => page.evaluate(() => document.body.innerText);
@@ -163,14 +172,25 @@ async function step(name, f) {
   }
 }
 
-const tabs = ['מפה', 'הקלטה', 'תמונות', 'חברים', 'עוד'];
+const tabs = ['מפה', 'הקלטה', 'תמונות', 'חברים'];
+const menu = async (name) => { await button('תפריט').click(); await page.getByTestId('drawer').getByRole('button', { name, exact: true }).click(); await page.waitForTimeout(350); };
 try {
   await step('opens in Hebrew, right to left', async () => {
     await page.goto(home);
-    await page.getByRole('tab', { name: 'מפה' }).waitFor();
+    await page.getByLabel('השם שלכם').waitFor(); // The first visit opens the login window.
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).direction), 'rtl');
     assert.equal(await page.getByRole('tab').count(), tabs.length);
     await shot('1-start');
+  });
+  await step('the login window can wait, and does not come back by itself', async () => {
+    await button('המשך').click();
+    await until('a missing name is explained', async () => (await text()).includes('כתבו שם'));
+    await button('להמשיך בלי טיול משותף').click();
+    await page.getByRole('tab', { name: 'מפה' }).waitFor();
+    await page.reload();
+    await page.getByRole('tab', { name: 'מפה' }).waitFor();
+    await page.waitForTimeout(600);
+    assert.equal(await page.getByLabel('השם שלכם').count(), 0);
   });
   const drawn = async (name, ways = (n) => n === 4) => {
     await until('the map is saved', async () => { const m = (await saved())?.map; return m?.name === name && ways(m.ways.length); });
@@ -236,7 +256,32 @@ try {
     assert.ok(trip.stop > trip.start);
     const km = await until('a distance on screen', async () => Number((await text()).match(/(\d+[.,]\d+)\s*ק[״"]מ(?!\S)/)?.[1].replace(',', '.') ?? 0));
     assert.ok(km >= 0.1 && km <= 0.3, `${km} km for a 0.2 km run`);
+    await page.waitForTimeout(800);
     await shot('7-recorded');
+    assert.ok(/(1[5-9]\d|2[0-4]\d) מ׳\s*ירידה מצטברת|ירידה מצטברת/.test(await text()));
+    await page.getByLabel(/^גרף גובה, מ-\d+ עד \d+ מטר$/).waitFor();
+  });
+  await step('the day plays again on the map', async () => {
+    await button('היום מחדש').click();
+    await button('השהיה').waitFor();
+    const height = async () => Number((await page.getByTestId('replay-height').innerText()).match(/\d+/)[0]);
+    const first = await height();
+    await until('the replay moves', async () => Math.abs((await height()) - first) > 5);
+    await button('השהיה').click();
+    await shot('7-replay');
+    const box = await page.getByTestId('altitude').last().boundingBox();
+    await page.mouse.click(box.x + box.width - 2, box.y + 40);
+    await until('dragging the graph moves the day', async () => (await height()) < first - 60);
+    await button('סגירת ההדמיה').click();
+  });
+  await step('the day becomes a picture', async () => {
+    await button('שיתוף היום').click();
+    await until('the card is drawn', () => page.getByTestId('card').evaluate((i) => i.naturalWidth === 1080));
+    await shot('7-card');
+    const [file] = await Promise.all([page.waitForEvent('download'), button('שיתוף או שמירה').click()]);
+    const jpg = readFileSync(await file.path());
+    assert.deepEqual([...jpg.subarray(0, 3)], [0xff, 0xd8, 0xff]);
+    assert.ok(jpg.length > 30000, `${jpg.length} bytes`);
   });
   await step('take a photo with its location', async () => {
     await tab('תמונות');
@@ -246,28 +291,69 @@ try {
     assert.ok(Math.abs(photo.lat - base.lat) < 0.01);
     await until('the photo is shown', () => page.evaluate(() => [...document.querySelectorAll('img')].some((i) => i.src.startsWith('blob:') && i.naturalWidth > 0)));
     await shot('8-photo');
+    await page.getByRole('button', { name: /^תמונה, / }).first().click();
+    await button('שיתוף').click();
+    await until('the photo card is drawn', () => page.getByTestId('card').evaluate((i) => i.naturalWidth === 1080));
+    await page.waitForTimeout(300);
+    await shot('8-share');
+    await button('סגירה').click();
   });
   await step('friends', async () => {
     await tab('חברים');
     await page.waitForTimeout(500);
     await shot('9-friends');
-    if (backend) {
-      await page.getByLabel('השם שלכם').fill('אלכס');
-      await page.getByLabel('קוד הטיול').fill(trip.code);
-      await button('הצטרפות לטיול').click();
-      await until('the trip is open', async () => { const t = await text(); return t.includes(trip.code) && t.includes('אלכס (אתם)') && t.includes('דנה'); });
-      await shot('9-joined');
-      await page.reload();
-      await tab('חברים');
-      await until('still signed in', async () => (await text()).includes(trip.code));
-    }
-    else assert.match(await text(), /לא הוגדר|עדיין לא|לא זמינ|לא מוגדר|לא פעיל|לא מחובר|בקרוב/);
+    await button('הצטרפות או טיול חדש').click();
+    await page.getByLabel('השם שלכם').fill('אלכס');
+    await page.getByRole('radio', { name: 'צבע 3' }).click();
+    await shot('9-login-1');
+    await button('המשך').click();
+    await page.getByLabel('קוד הטיול').fill('WRONG22222');
+    await button('הצטרפות לטיול').click();
+    await until('a wrong code is explained', async () => (await text()).includes('לא נמצאה קבוצה עם הקוד הזה'));
+    await shot('9-login-2');
+    await page.getByLabel('קוד הטיול').fill(trip.code);
+    await button('הצטרפות לטיול').click();
+    await button('כן, שיראו אותי במפה').waitFor();
+    await shot('9-login-3');
+    assert.ok(!positions.length, 'nothing is sent before agreeing');
+    await button('כן, שיראו אותי במפה').click();
+    await until('the trip is open', async () => { const t = await text(); return t.includes(trip.code) && t.includes('אלכס (אתם)') && t.includes('דנה'); });
+    await until('the position is sent', () => positions.length);
+    assert.deepEqual(me.user_metadata, { name: 'אלכס', color: 2 });
+    await page.waitForTimeout(900);
+    await shot('9-joined');
+    await button('שליחת הזמנה').click();
+    await until('the invitation has a link with the code', async () => (await text()).includes(`#join-${trip.code}`));
+    await button('סגירה').click();
+    await page.getByRole('switch', { name: 'שיתוף המיקום שלי' }).click();
+    await until('the position is erased', () => erased);
+    await page.reload();
+    await tab('חברים');
+    await until('still signed in', async () => (await text()).includes(trip.code));
+  });
+  await step('a friend on the map', async () => {
+    await tab('מפה');
+    await page.getByRole('button', { name: /^דנה, / }).waitFor();
+    await shot('9-map');
+  });
+  await step('the side panel', async () => {
+    await button('תפריט').click();
+    await until('it shows who is signed in', async () => (await page.getByTestId('drawer').innerText()).includes('אלכס'));
+    await page.waitForTimeout(400);
+    await shot('10-menu');
+    await fits('the side panel');
+    await page.mouse.click(20, 500);
+    await until('it closes', async () => !(await page.getByTestId('drawer').count()));
   });
   await step('weather, emergency details and packing list', async () => {
-    await tab('עוד');
+    await menu('מזג אוויר');
     await until('the temperature is shown', async () => /7(\.4)?/.test(await text()) && asked.includes('api.open-meteo.com'));
+    await shot('10-weather');
+    await button('חירום').first().click();
     await page.getByRole('button', { name: 'חיוג 112' }).or(page.getByRole('link', { name: 'חיוג 112' })).first().waitFor();
     await until('coordinates are shown', async () => /42\.4\d+[\s\S]{0,20}44\.4\d+/.test(await text()));
+    await shot('10-emergency');
+    await menu('רשימת ציוד');
     const item = page.getByRole('checkbox').first();
     const name = await item.evaluate((e) => e.getAttribute('aria-label') || e.textContent);
     assert.ok(!(await item.isChecked()));
@@ -276,7 +362,7 @@ try {
     await shot('10-more');
     await page.waitForTimeout(300);
     await page.reload();
-    await tab('עוד');
+    await menu('רשימת ציוד');
     await until('the item is still ticked', () => page.getByRole('checkbox', { name, checked: true }).count());
   });
   await step('fits a narrow phone', async () => {
@@ -288,7 +374,18 @@ try {
       await fits(name);
     }
   });
-  await step('no errors in the page', () => assert.deepEqual(errors, []));
+  await step('an invitation link fills in the code', async () => {
+    const other = await browser.newContext({ locale: 'he-IL', viewport: { width: 390, height: 800 } });
+    await other.route((url) => url.origin !== new URL(home).origin, (route) => route.abort());
+    const guest = await other.newPage();
+    await guest.goto(`${home}#join-ABCD234567`);
+    await guest.getByLabel('השם שלכם').fill('נועה');
+    await guest.getByRole('button', { name: 'המשך' }).click();
+    assert.equal(await guest.getByLabel('קוד הטיול').inputValue(), 'ABCD234567');
+    assert.ok(!guest.url().includes('join'), 'the code leaves the address');
+    await other.close();
+  });
+  await step('no errors in the page', () => assert.deepEqual(errors.filter((e) => !/status of 400/.test(e)), [])); // The wrong trip code answers 400.
 } finally {
   await browser.close();
   server.close();

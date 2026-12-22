@@ -3,9 +3,10 @@ import { Linking, PanResponder, Pressable, StyleSheet, Text, View, type GestureR
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { project, unproject } from './osm';
 import type { Level, PinKind, Place, Point, SkiMap } from './types';
-import { C, Icon, ICON, web, type IconName } from './ui';
+import { useSweep } from './motion';
+import { avatarColor, C, Icon, ICON, web, type IconName } from './ui';
 
-export type Mark = Place & { id: string; kind: PinKind | 'photo' | 'member'; label: string; caption?: string; old?: boolean };
+export type Mark = Place & { id: string; kind: PinKind | 'photo' | 'member'; label: string; caption?: string; old?: boolean; color?: number };
 /** A new object moves the map so that all its points are visible. */
 export type Focus = { points: Place[] };
 type XY = { x: number; y: number };
@@ -46,6 +47,34 @@ function boxOf(p: XY[]) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const q of p) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
   return { x0, y0, x1, y1 };
+}
+
+function firstPart(p: XY[], share: number): XY[] {
+  let left = lengthOf(p) * share;
+  const out = p.slice(0, 1);
+  for (let i = 1; i < p.length && left > 0; i++) {
+    const a = p[i - 1], b = p[i], len = Math.hypot(b.x - a.x, b.y - a.y), k = len ? Math.min(1, left / len) : 1;
+    out.push({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+    left -= len;
+  }
+  return out;
+}
+/** Friends slide to a new position instead of jumping there. */
+function useGlide<T extends XY & { id: string; kind: string }>(goal: T[]): T[] {
+  const from = useRef(new Map<string, XY>());
+  const to = useRef(new Map<string, XY>());
+  const key = goal.filter((m) => m.kind === 'member').map((m) => `${m.id} ${m.x.toFixed(0)} ${m.y.toFixed(0)}`).join();
+  const before = useRef(key);
+  if (before.current !== key) {
+    before.current = key;
+    from.current = to.current;
+    to.current = new Map(goal.filter((m) => m.kind === 'member').map((m) => [m.id, { x: m.x, y: m.y }]));
+  }
+  const k = useSweep(key || null, 900);
+  return useMemo(() => (k >= 1 ? goal : goal.map((m) => {
+    const a = m.kind === 'member' && from.current.get(m.id);
+    return a ? { ...m, x: a.x + (m.x - a.x) * k, y: a.y + (m.y - a.y) * k } : m;
+  })), [goal, k]);
 }
 
 function build(map: SkiMap | null, closed: string[]) {
@@ -157,7 +186,7 @@ const Marks = memo(function Marks({ marks, s, onPress }: { marks: Shown[]; s: nu
   return marks.map((m) => (
     <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.label} onPress={() => onPress(m)}
       style={[v.mark, { transform: [{ translateX: m.x * s - 22 }, { translateY: m.y * s - 22 }] }]}>
-      <View style={[v.dot, { backgroundColor: m.old ? '#6B7684' : MARK_COLOR[m.kind] }]}>
+      <View style={[v.dot, { backgroundColor: m.old ? '#6B7684' : m.kind === 'member' ? avatarColor(m.color ?? 0) : MARK_COLOR[m.kind] }]}>
         {m.kind === 'member' ? <Text style={v.initial}>{[...(m.caption ?? '')][0] ?? ''}</Text>
           : m.more ? <Text style={v.initial}>{m.more + 1}</Text>
           : <Icon name={m.kind as IconName} size={19} color="#fff" width={2.4} />}
@@ -169,10 +198,12 @@ const Marks = memo(function Marks({ marks, s, onPress }: { marks: Shown[]; s: nu
 
 type Props = {
   map: SkiMap | null; marks: Mark[]; route: Point[]; way: Place[]; closed: string[]; me: Point | null; focus: Focus | null;
+  /** For the replay: the marks don't react, and there are no tools over the map. */
+  still?: boolean;
   placing: boolean; onTap: (p: Place) => void; onMark: (id: string) => void;
 };
 /** Draws the saved map with no network. Give it a new `key` when the ski map changes. */
-export function MapView({ map, marks, route, way, closed, me, focus, placing, onTap, onMark }: Props) {
+export function MapView({ map, marks, route, way, closed, me, focus, placing, still, onTap, onMark }: Props) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [camera, setCamera] = useState<Camera | null>(null);
   const [base, setBase] = useState<Place | null>(map);
@@ -185,8 +216,12 @@ export function MapView({ map, marks, route, way, closed, me, focus, placing, on
     return simplify(route.filter((p) => p.acc == null || p.acc <= 30).map((p) => project(base, p)), 3);
   }, [base, route]);
   const routePath = useMemo(() => draw(line), [line]);
-  const wayPath = useMemo(() => (base ? draw(simplify(way.map((p) => project(base, p)), 1)) : ''), [base, way]);
-  const placed = useMemo(() => (base ? marks.map((m) => ({ ...m, ...project(base, m) })) : []), [base, marks]);
+  // A new route draws itself from the start to the goal.
+  const drawn = useSweep(way.length ? way : null, 1100);
+  const wayLine = useMemo(() => (base ? simplify(way.map((p) => project(base, p)), 1) : []), [base, way]);
+  const wayPath = useMemo(() => draw(drawn < 1 ? firstPart(wayLine, drawn) : wayLine), [wayLine, drawn]);
+  const goal = useMemo(() => (base ? marks.map((m) => ({ ...m, ...project(base, m) })) : []), [base, marks]);
+  const placed = useGlide(goal);
 
   const fitted = (points: XY[]): Camera | null => {
     if (!points.length || !size.w) return null;
@@ -346,14 +381,14 @@ export function MapView({ map, marks, route, way, closed, me, focus, placing, on
               {!!end && <Circle cx={end.x * c.s + c.x} cy={end.y * c.s + c.y} r={7} fill={ROUTE} stroke="#fff" strokeWidth={3} />}
               {!!dot && <Circle cx={dot.x * c.s + c.x} cy={dot.y * c.s + c.y} r={Math.min(400, Math.max(16, (me!.acc ?? 0) * c.s))} fill={C.blue} fillOpacity={0.16} />}
             </Svg>
-            <View style={[v.layer, placing ? v.still : v.through, { transform: [{ translateX: c.x }, { translateY: c.y }] }]}>
+            <View style={[v.layer, placing || still ? v.still : v.through, { transform: [{ translateX: c.x }, { translateY: c.y }] }]}>
               <Marks marks={shown} s={c.s} onPress={onPress} />
             </View>
             {!!dot && <View accessibilityLabel="המיקום שלכם" style={[v.me, { transform: [{ translateX: dot.x * c.s + c.x - 11 }, { translateY: dot.y * c.s + c.y - 11 }] }]} />}
           </>
         )}
       </View>
-      {!!c && (
+      {!!c && !still && (
         <View style={v.tools}>
           {tool('הגדלה', 'plus', () => by(1.8))}
           {tool('הקטנה', 'minus', () => by(1 / 1.8))}
@@ -381,7 +416,7 @@ const v = StyleSheet.create({
   initial: { color: '#fff', fontSize: 15, fontWeight: '800' },
   caption: { position: 'absolute', top: 40, left: -53, width: 150, maxWidth: 150, textAlign: 'center', fontSize: 14, fontWeight: '700', color: C.ink, textShadowColor: '#fff', textShadowRadius: 4, textShadowOffset: { width: 0, height: 0 }, pointerEvents: 'none' },
   me: { position: 'absolute', left: 0, top: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: C.blue, borderWidth: 3, borderColor: '#fff', boxShadow: '0 1px 5px #0007', pointerEvents: 'none' },
-  tools: { position: 'absolute', left: 10, top: 10, borderRadius: 12, backgroundColor: '#fff', boxShadow: '0 1px 5px #0004' },
+  tools: { position: 'absolute', left: 10, top: 10, borderRadius: 18, backgroundColor: '#fff', boxShadow: '0 1px 5px #0004' },
   tool: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
   credit: { position: 'absolute', left: 0, bottom: 0, backgroundColor: '#FFFFFFE0', paddingHorizontal: 8, paddingVertical: 3, borderTopRightRadius: 8 },
   creditText: { fontSize: 14, color: '#22303F', textDecorationLine: 'underline' },
