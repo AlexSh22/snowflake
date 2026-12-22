@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Snowflake",
+    "slug": "snowflake",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.alexsh22.snowflake",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A56C4",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["android.permission.POST_NOTIFICATIONS"],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"],
+      "allowBackup": false
+    },
+    "plugins": [
+      ["expo-location", {
+        "isAndroidForegroundServiceEnabled": true,
+        "androidForegroundServiceIcon": "./assets/notification.png"
+      }],
+      ["expo-image-picker", { "microphonePermission": false }],
+      ["expo-localization", { "supportsRTL": true, "forcesRTL": true }],
+      ["expo-build-properties", { "android": { "buildArchs": ["arm64-v8a", "armeabi-v7a"] } }],
+      "expo-sqlite",
+      "expo-sharing"
+    ]
+  }
+}
