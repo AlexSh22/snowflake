@@ -2,7 +2,8 @@ import type { Pin, Place, Point } from './types';
 
 /** The contract between the app's screens and the shared-trip backend (`src/cloud.ts`). */
 export type Provider = 'google' | 'facebook';
-export type User = { id: string; name: string };
+/** A `guest` entered with only a name. That login lives on this device and can't be recovered. */
+export type User = { id: string; name: string; guest: boolean };
 /** A shared ski trip. `code` is what a friend types to join. */
 export type Group = { id: string; name: string; code: string };
 export type Member = { id: string; name: string; me: boolean; last: (Place & { t: number }) | null };
@@ -19,6 +20,10 @@ export interface Cloud {
   configured: boolean;
   /** Calls back at once with the current user (or null), then on every change. Returns an unsubscribe. */
   onUser(f: (u: User | null) => void): () => void;
+  /** Outside logins that are switched on. Entering with a name always works. */
+  providers: Provider[];
+  /** Enters with a name only, with no account or password. */
+  enter(name: string): Promise<void>;
   /** Resolves false when the person closes the login page. On the web it redirects the page. */
   signIn(p: Provider): Promise<boolean>;
   signOut(): Promise<void>;

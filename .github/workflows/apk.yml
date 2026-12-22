@@ -35,6 +35,7 @@ jobs:
           # Public values. Without them the app works, but sharing with friends is off.
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_KEY }}
+          EXPO_PUBLIC_LOGIN_PROVIDERS: ${{ vars.EXPO_PUBLIC_LOGIN_PROVIDERS }}
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

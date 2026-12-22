@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { legs } from '../analyse';
 import * as files from '../files';
+import { Press, useLoop, useMotion } from '../motion';
 import * as recorder from '../recorder';
 import * as store from '../store';
 import { gpx, stats } from '../track';
@@ -15,6 +16,23 @@ function Figure({ value, unit, label }: { value: string; unit: string; label: st
     <View style={s.figure}>
       <Text style={s.value}>{value}<Text style={s.unit}> {unit}</Text></Text>
       <Text style={s.label}>{label}</Text>
+    </View>
+  );
+}
+
+function Ring({ delay }: { delay: number }) {
+  const { run } = useMotion();
+  const v = useLoop(run, 2600, delay);
+  return <Animated.View style={[s.ring, { opacity: v.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 0.5, 0] }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.45] }) }] }]} />;
+}
+function RecordButton({ live, disabled, onPress }: { live: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <View style={s.hero}>
+      {live && <><Ring delay={0} /><Ring delay={1300} /></>}
+      <Press accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.round, { backgroundColor: live ? C.red : C.blue }]}>
+        <View style={live ? s.stopMark : s.startMark} />
+        <Text style={s.roundText}>{live ? 'סיום הקלטה' : 'התחלת הקלטה'}</Text>
+      </Press>
     </View>
   );
 }
@@ -59,7 +77,7 @@ export function RecordScreen() {
           {web ? 'הדף נסגר או נטען מחדש וההקלטה נעצרה. סיימו אותה והתחילו מחדש.' : 'Android עצר את ההקלטה. סיימו אותה, הגדירו את הסוללה ל"ללא הגבלה" והתחילו מחדש.'}
         </Text>
       )}
-      <Button label={live ? 'סיום הקלטה' : 'התחלת הקלטה'} kind={live ? 'stop' : 'go'} onPress={toggle} disabled={busy} />
+      <RecordButton live={!!live} onPress={toggle} disabled={busy} />
       <StopCard />
       {web && <Text style={u.text}>בדפדפן ההקלטה עובדת רק כשהדף הזה פתוח והמסך דולק. להקלטה עם מסך נעול השתמשו באפליקציית Android.</Text>}
 
@@ -132,6 +150,12 @@ export function RecordScreen() {
   );
 }
 const s = StyleSheet.create({
+  hero: { height: 236, alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute', width: 164, height: 164, borderRadius: 82, backgroundColor: C.red },
+  round: { width: 164, height: 164, borderRadius: 82, borderWidth: 6, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 8px 26px #1B4F8A59' },
+  roundText: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  startMark: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#fff' },
+  stopMark: { width: 28, height: 28, borderRadius: 6, backgroundColor: '#fff' },
   figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 },
   figure: { width: '33.3%', alignItems: 'flex-start' },
   value: { fontSize: 23, fontWeight: '800', color: C.ink },

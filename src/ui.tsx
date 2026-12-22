@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { Enter, Press } from './motion';
 
-export const C = { blue: '#0A56C4', red: '#C81B2A', ink: '#0D1C30', soft: '#4A5C74', line: '#CFDCEA', tint: '#DCE7F3' };
+export const C = { blue: '#0A56C4', red: '#C81B2A', ink: '#0D1C30', soft: '#3E4F66', line: '#CFDCEA', tint: '#DCE7F3' };
 export const web = Platform.OS === 'web';
 const pad = (n: number) => String(n).padStart(2, '0');
 export const when = (t: number) => {
@@ -42,9 +43,9 @@ export function Icon({ name, size = 24, color = C.ink, width = 2 }: { name: Icon
 type Kind = 'plain' | 'go' | 'stop';
 export function Button({ label, onPress, kind = 'plain', disabled }: { label: string; onPress: () => void; kind?: Kind; disabled?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [u.button, u[kind], (pressed || disabled) && { opacity: 0.6 }]}>
+    <Press accessibilityRole="button" disabled={disabled} onPress={onPress} style={[u.button, u[kind]]}>
       <Text style={[u.buttonText, kind !== 'plain' && { color: '#fff' }]}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -82,10 +83,10 @@ export function Sheet({ open, onClose, children, footer }: { open: boolean; onCl
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <View style={u.shade}>
         <Pressable accessibilityLabel="סגירה" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={u.sheet}>
+        <Enter from={28} style={u.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>{shown.current}</ScrollView>
           {!!footer && <View style={{ paddingTop: 12 }}>{footer}</View>}
-        </View>
+        </Enter>
       </View>
     </Modal>
   );
@@ -116,8 +117,8 @@ export function Dialogs() {
 // Browsers start a text without Hebrew letters, such as a date, on the left.
 const start = web ? { textAlign: 'right' as const } : null;
 export const u = StyleSheet.create({
-  button: { minHeight: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8 },
-  plain: { backgroundColor: C.tint }, go: { backgroundColor: C.blue }, stop: { backgroundColor: C.red },
+  button: { minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8 },
+  plain: { backgroundColor: C.tint }, go: { backgroundColor: C.blue, boxShadow: '0 3px 10px #0A56C44D' }, stop: { backgroundColor: C.red, boxShadow: '0 3px 10px #C81B2A40' },
   buttonText: { fontSize: 17, fontWeight: '700', color: C.ink, textAlign: 'center' },
   item: { minHeight: 52, justifyContent: 'center', alignItems: 'flex-start', borderBottomWidth: 1, borderColor: C.line, paddingVertical: 8 },
   itemTitle: { fontSize: 17, fontWeight: '700', color: C.ink },
@@ -126,16 +127,16 @@ export const u = StyleSheet.create({
   track: { width: 58, height: 34, borderRadius: 17, padding: 3 },
   knob: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#fff' },
   shade: { flex: 1, backgroundColor: '#0009', justifyContent: 'center', padding: 16 },
-  sheet: { backgroundColor: '#fff', borderRadius: 16, padding: 16, maxHeight: '88%', width: '100%', maxWidth: 480, alignSelf: 'center' },
+  sheet: { backgroundColor: '#fff', borderRadius: 24, padding: 18, maxHeight: '88%', width: '100%', maxWidth: 480, alignSelf: 'center' },
   title: { fontSize: 21, fontWeight: '700', color: C.ink, ...start },
   h2: { fontSize: 19, fontWeight: '700', color: C.ink, ...start },
   error: { backgroundColor: '#FFE3E5', color: '#8A0F1B', padding: 12, borderRadius: 10, fontSize: 16, lineHeight: 23 },
   page: { padding: 16, gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' },
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
-  card: { borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 14, gap: 12 },
+  card: { backgroundColor: '#fff', borderRadius: 22, padding: 16, gap: 12, boxShadow: '0 4px 18px #1B4F8A26' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: C.soft, paddingHorizontal: 16 },
+  chip: { backgroundColor: '#fff', alignItems: 'center', minHeight: 48, justifyContent: 'center', borderRadius: 24, borderWidth: 1, borderColor: C.soft, paddingHorizontal: 16 },
   chipOn: { backgroundColor: C.ink, borderColor: C.ink },
   chipText: { fontSize: 16, fontWeight: '600', color: C.ink },
   text: { fontSize: 16, lineHeight: 23, color: C.soft, ...start },

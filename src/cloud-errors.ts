@@ -8,6 +8,7 @@ export function toError(e: unknown): Error {
   const status = Number(x.statusCode ?? x.status ?? 0);
   const as = (code: string) => new Error(code);
   if (KNOWN.includes(text)) return as(text);
+  if (/anonymous_provider_disabled|signup_disabled/.test(x.code ?? '')) return as('login-failed');
   if (x.code === '42501' || status === 403 || /row-level security/i.test(text)) return as('no-access');
   if (status === 401 || /^PGRST30[1-3]$/.test(x.code ?? '') || x.name === 'AuthSessionMissingError') return as('not-signed-in');
   if (status === 413 || /exceeded the maximum/i.test(text)) return as('too-big');

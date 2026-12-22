@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, Text
 import { legs } from '../analyse';
 import { cloud } from '../cloud';
 import type { Provider } from '../cloud-types';
+import { Flake } from '../Scene';
 import * as store from '../store';
 import { stats } from '../track';
 import { ask, Button, C, Chip, Item, Toggle, u, web, when } from '../ui';
@@ -11,20 +12,50 @@ import { shareMessage } from './share';
 import { cloudFailed, cloudMessage, useFriends } from './trip-cloud';
 
 function SignIn() {
-  const { setTab } = useApp();
+  const { act, choose, loading } = useFriends();
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(() => store.setting('my-name', ''));
+  const [joining, setJoining] = useState(true);
+  const [code, setCode] = useState('');
+  const [trip, setTrip] = useState('');
+  const start = () => void act(joining ? 'ההצטרפות נכשלה' : 'פתיחת הטיול נכשלה', async () => {
+    store.saveSetting('my-name', name.trim());
+    await cloud.enter(name.trim());
+    choose((joining ? await cloud.joinGroup(code.trim()) : await cloud.createGroup(trip.trim())).id);
+  });
   const go = (p: Provider) => {
     setBusy(true);
     // On the web the page leaves for the login and comes back to this tab.
     if (web) store.saveSetting('open-tab', 'friends');
-    cloud.signIn(p).then(() => setTab('friends')).catch(cloudFailed('הכניסה נכשלה')).finally(() => setBusy(false));
+    cloud.signIn(p).catch(cloudFailed('הכניסה נכשלה')).finally(() => setBusy(false));
   };
+  const ready = !!name.trim() && !name.includes('@') && !!(joining ? code : trip).trim();
   return (
     <>
-      <Text style={u.title}>הטיול המשותף</Text>
-      <Text style={u.text}>אחרי הכניסה אפשר לפתוח קבוצה, לשתף נקודות ותמונות, ולראות זה את זה במפה. שום דבר לא משותף עד שבוחרים לשתף אותו.</Text>
-      <Button label="כניסה עם Google" kind="go" onPress={() => go('google')} disabled={busy} />
-      <Button label="כניסה עם Facebook" onPress={() => go('facebook')} disabled={busy} />
+      <View style={s.welcome}>
+        <View style={s.badge}><Flake size={64} color="#fff" turning /></View>
+        <Text style={s.big}>גולשים ביחד</Text>
+        <Text style={[u.text, { textAlign: 'center' }]}>רואים זה את זה במפה ואוספים את התמונות לאלבום אחד.</Text>
+      </View>
+      <View style={u.card}>
+        <Text style={u.h2}>איך קוראים לכם?</Text>
+        <TextInput accessibilityLabel="השם שלכם" placeholder="השם שהחברים יראו" placeholderTextColor={C.soft} value={name} onChangeText={setName} maxLength={40} autoComplete="name" style={u.input} />
+        <View style={u.row}>
+          <View style={u.half}><Chip label="יש לי קוד" on={joining} onPress={() => setJoining(true)} /></View>
+          <View style={u.half}><Chip label="טיול חדש" on={!joining} onPress={() => setJoining(false)} /></View>
+        </View>
+        {joining
+          ? <TextInput key="code" accessibilityLabel="קוד הטיול" placeholder="הקוד שקיבלתם מחבר" placeholderTextColor={C.soft} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} style={u.input} />
+          : <TextInput key="trip" accessibilityLabel="שם הטיול" placeholder="למשל גודאורי 2026" placeholderTextColor={C.soft} value={trip} onChangeText={setTrip} maxLength={60} style={u.input} />}
+        <Button label={loading ? 'רגע...' : joining ? 'הצטרפות לטיול' : 'פתיחת הטיול'} kind="go" onPress={start} disabled={busy || loading || !ready} />
+        <Text style={u.text}>בלי סיסמה ובלי הרשמה. הכניסה נשמרת במכשיר הזה. שום דבר לא משותף עד שבוחרים לשתף אותו.</Text>
+      </View>
+      {cloud.providers.length > 0 && (
+        <View style={u.card}>
+          <Text style={u.h2}>או עם חשבון קיים</Text>
+          {cloud.providers.map((p) => <Button key={p} label={p === 'google' ? 'כניסה עם Google' : 'כניסה עם Facebook'} onPress={() => go(p)} disabled={busy || loading} />)}
+        </View>
+      )}
     </>
   );
 }
@@ -94,7 +125,7 @@ function GroupCards() {
   const others = shared?.members.filter((m) => !m.me).map((m) => m.name) ?? [];
   const on = sharing === group.id;
   const invite = () =>
-    shareMessage(`הצטרפו לקבוצה "${group.name}" באפליקציית Snowflake. הקוד: ${group.code}`)
+    shareMessage(`הצטרפו לטיול "${group.name}" באפליקציית Snowflake.\nהקוד: ${group.code}\nלאנדרואיד: https://github.com/AlexSh22/snowflake/releases/latest/download/snowflake.apk\nבדפדפן: https://alexsh22.github.io/snowflake/`)
       .then((r) => { if (r === 'copied') ask('ההזמנה הועתקה', 'הדביקו אותה בהודעה לחברים.'); })
       .catch(() => ask('השיתוף נכשל', `שלחו לחברים את הקוד ${group.code}`));
   const leave = () =>
@@ -165,7 +196,7 @@ export function FriendsScreen() {
     return (
       <ScrollView contentContainerStyle={u.page}>
         <Text style={u.title}>השיתוף עדיין לא מופעל</Text>
-        <Text style={u.text}>כאן אפשר יהיה להיכנס עם Google או Facebook, לפתוח קבוצה ולראות חברים, נקודות ותמונות באותה מפה.</Text>
+        <Text style={u.text}>כאן אפשר יהיה להיכנס עם שם וקוד טיול, ולראות חברים, נקודות ותמונות באותה מפה.</Text>
         <Text style={u.text}>המפה, ההקלטה, התמונות ומסך החירום עובדים כבר עכשיו, בלי כניסה.</Text>
       </ScrollView>
     );
@@ -174,6 +205,8 @@ export function FriendsScreen() {
     try { if (f.sharing) await f.stopSharing(); } catch (e) {
       return ask('המיקום האחרון עדיין שמור בקבוצה', `${cloudMessage(e)} אם תצאו עכשיו הוא יישאר שם עד הכניסה הבאה.`, [{ label: 'יציאה בכל זאת', kind: 'stop', onPress: leave }]);
     }
+    if (f.user?.guest)
+      return ask('לצאת מהחשבון?', 'נכנסתם עם שם בלבד, ולכן אי אפשר לחזור לאותו משתמש. אפשר להצטרף שוב עם הקוד, אבל לא למחוק את מה ששיתפתם קודם.', [{ label: 'יציאה', kind: 'stop', onPress: leave }]);
     leave();
   };
   return (
@@ -199,6 +232,9 @@ export function FriendsScreen() {
 }
 
 const s = StyleSheet.create({
+  welcome: { alignItems: 'center', gap: 8, paddingVertical: 10 },
+  badge: { width: 104, height: 104, borderRadius: 52, backgroundColor: C.blue, borderWidth: 5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 26px #1B4F8A59' },
+  big: { fontSize: 30, fontWeight: '800', color: C.ink },
   code: { fontSize: 34, fontWeight: '800', letterSpacing: 4, color: C.ink, textAlign: 'center', backgroundColor: C.tint, borderRadius: 12, paddingVertical: 10 },
   switchRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

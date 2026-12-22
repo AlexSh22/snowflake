@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { setMotion, useMotion } from '../motion';
 import * as recorder from '../recorder';
 import * as store from '../store';
 import type { Point } from '../types';
-import { ask, Button, C, Chip, Icon, u, when } from '../ui';
+import { ask, Button, C, Chip, Icon, Toggle, u, when } from '../ui';
 import { weather, type Weather } from '../weather';
 import { googleMaps, useApp } from './app';
 import { shareMessage } from './share';
@@ -191,12 +192,26 @@ function PackingList() {
   );
 }
 
+function Look() {
+  const { on } = useMotion();
+  return (
+    <View style={[u.card, u.row, { alignItems: 'center' }]}>
+      <View style={{ flex: 1, alignItems: 'flex-start' }}>
+        <Text style={u.h2}>שלג ואנימציות</Text>
+        <Text style={u.text}>כיבוי חוסך מעט סוללה.</Text>
+      </View>
+      <Toggle label="שלג ואנימציות" on={on} onChange={setMotion} />
+    </View>
+  );
+}
+
 export function MoreScreen() {
   return (
     <ScrollView contentContainerStyle={u.page} keyboardShouldPersistTaps="handled">
       <Emergency />
       <Forecast />
       <PackingList />
+      <Look />
     </ScrollView>
   );
 }

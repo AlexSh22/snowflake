@@ -69,10 +69,37 @@ const errors = [];
 const asked = [];
 page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
 page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+// A pretend Supabase with one trip, for builds that have a backend. No real one is ever contacted.
+const me = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', is_anonymous: true, user_metadata: {} };
+const trip = { id: '00000000-0000-4000-8000-0000000000aa', name: 'גודאורי 2026', code: 'ABCD2345' };
+let joined = false;
+function supabase(route) {
+  const request = route.request();
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  const answer = (json, status = 200) => route.fulfill({ status, headers, json });
+  const path = new URL(request.url()).pathname;
+  if (request.method() === 'OPTIONS') return answer({});
+  if (path.endsWith('/auth/v1/signup')) {
+    me.user_metadata = request.postDataJSON().data;
+    const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    return answer({ access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: me.id, exp })}.x`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user: me });
+  }
+  if (path.endsWith('/rpc/join_group')) {
+    if (request.postDataJSON().group_code !== trip.code) return answer({ code: 'P0001', message: 'bad-code' }, 400);
+    joined = true;
+    return answer(trip);
+  }
+  if (path.endsWith('/groups')) return answer(joined ? [trip] : []);
+  if (path.endsWith('/group_members')) return answer([{ user_id: me.id, profiles: { name: me.user_metadata.name } }, { user_id: 'other', profiles: { name: 'דנה' } }]);
+  return answer([]);
+}
 const backend = process.env.EXPO_PUBLIC_SUPABASE_URL;
+if (backend) await context.routeWebSocket(/\/realtime\//, () => {}); // Accepts the live-updates connection and stays silent.
 await context.route((url) => url.origin !== new URL(home).origin && url.protocol.startsWith('http'), (route) => {
   const { host } = new URL(route.request().url());
   asked.push(host);
+  if (backend && host === new URL(backend).host) return supabase(route);
   if (host === 'nominatim.openstreetmap.org')
     return route.fulfill({ json: [{ name: 'הר הבדיקה', display_name: 'הר הבדיקה, Test Valley, Testland', lat: String(base.lat + 0.0001), lon: String(base.lng) }] });
   if (host.includes('overpass')) return route.fulfill({ json: resort });
@@ -114,7 +141,7 @@ const fits = async (where) => {
     const w = document.documentElement.clientWidth;
     if (document.documentElement.scrollWidth > w) return [`page is ${document.documentElement.scrollWidth} wide`];
     // Content inside a sideways scroller or a drawing may be wider on purpose.
-    const inner = (e) => { for (let p = e; p; p = p.parentElement) if (p.tagName === 'svg' || /auto|scroll/.test(getComputedStyle(p).overflowX)) return true; return false; };
+    const inner = (e) => { for (let p = e; p; p = p.parentElement) if (p.tagName === 'svg' || p.getAttribute('aria-hidden') === 'true' || /auto|scroll/.test(getComputedStyle(p).overflowX)) return true; return false; };
     return [...document.querySelectorAll('#root *')].filter((e) => {
       const r = e.getBoundingClientRect();
       return r.width && r.height && (r.right > w + 1 || r.left < -1) && !inner(e);
@@ -224,7 +251,16 @@ try {
     await tab('חברים');
     await page.waitForTimeout(500);
     await shot('9-friends');
-    if (backend) assert.match(await text(), /Google|גוגל/);
+    if (backend) {
+      await page.getByLabel('השם שלכם').fill('אלכס');
+      await page.getByLabel('קוד הטיול').fill(trip.code);
+      await button('הצטרפות לטיול').click();
+      await until('the trip is open', async () => { const t = await text(); return t.includes(trip.code) && t.includes('אלכס (אתם)') && t.includes('דנה'); });
+      await shot('9-joined');
+      await page.reload();
+      await tab('חברים');
+      await until('still signed in', async () => (await text()).includes(trip.code));
+    }
     else assert.match(await text(), /לא הוגדר|עדיין לא|לא זמינ|לא מוגדר|לא פעיל|לא מחובר|בקרוב/);
   });
   await step('weather, emergency details and packing list', async () => {
