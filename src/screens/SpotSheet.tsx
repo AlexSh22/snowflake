@@ -10,6 +10,7 @@ const KIND = { food: 'מקום לאכול', parking: 'חניה', toilets: 'שי�
 const CUISINE: Record<string, string> = {
   georgian: 'גאורגי', italian: 'איטלקי', pizza: 'פיצה', burger: 'המבורגר', regional: 'מקומי', local: 'מקומי', international: 'בינלאומי', european: 'אירופי', austrian: 'אוסטרי', german: 'גרמני',
   french: 'צרפתי', swiss: 'שווייצרי', asian: 'אסייתי', chinese: 'סיני', japanese: 'יפני', sushi: 'סושי', indian: 'הודי', mexican: 'מקסיקני', american: 'אמריקאי', steak_house: 'סטייקים', steak: 'סטייקים', grill: 'גריל', barbecue: 'על האש',
+  italian_pizza: 'פיצה', chicken: 'עוף', breakfast: 'ארוחות בוקר', arab: 'ערבי', curry: 'קארי', hot_dog: 'נקניקיות', donut: 'דונאטס', noodle: 'נודלס', dessert: 'קינוחים', cocktail: 'קוקטיילים', beer: 'בירה', fish_and_chips: 'פיש אנד צ׳יפס',
   kebab: 'קבב', sandwich: 'כריכים', coffee_shop: 'קפה', cake: 'עוגות', pancake: 'פנקייקים', crepe: 'קרפים', fondue: 'פונדו', savoyard: 'סבויארדי', tyrolean: 'טירולי', seafood: 'פירות ים', fish: 'דגים', vegetarian: 'צמחוני', pasta: 'פסטה', bulgarian: 'בולגרי', turkish: 'טורקי', ice_cream: 'גלידה', spanish: 'ספרדי', soup: 'מרקים', bavarian: 'בווארי', russian: 'רוסי', ukrainian: 'אוקראיני', mediterranean: 'ים תיכוני', thai: 'תאילנדי',
 };
 /** "מסעדה, גאורגי". Kinds of food without a Hebrew word are left out. */
@@ -17,7 +18,7 @@ export const about = (p: Spot) => {
   const food = [...new Set((p.cuisine ?? '').split(/[;,]/).map((c) => CUISINE[c.trim().toLowerCase()]).filter(Boolean))].slice(0, 3);
   return [p.type ? TYPE[p.type] : KIND[p.kind], ...food].join(', ');
 };
-const DAY: [RegExp, string][] = [[/\bSu\b/g, 'א׳'], [/\bMo\b/g, 'ב׳'], [/\bTu\b/g, 'ג׳'], [/\bWe\b/g, 'ד׳'], [/\bTh\b/g, 'ה׳'], [/\bFr\b/g, 'ו׳'], [/\bSa\b/g, 'שבת'], [/\bPH\b/g, 'חג'], [/\boff\b|\bclosed\b/g, 'סגור']];
+const DAY: [RegExp, string][] = [[/\bMo\s*-\s*Su\b/g, 'כל יום'], [/\bSu\b/g, 'א׳'], [/\bMo\b/g, 'ב׳'], [/\bTu\b/g, 'ג׳'], [/\bWe\b/g, 'ד׳'], [/\bTh\b/g, 'ה׳'], [/\bFr\b/g, 'ו׳'], [/\bSa\b/g, 'שבת'], [/\bPH\b/g, 'חג'], [/\boff\b|\bclosed\b/g, 'סגור']];
 /** Opening hours line by line. Each time range keeps its own left-to-right order. */
 export const hours = (text: string) => (text.trim() === '24/7' ? ['פתוח תמיד'] : text.split(';').map((part) => DAY.reduce((s, [a, b]) => s.replace(a, b), part.trim()).replace(/\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}/g, (x) => `\u2066${x.replace(/\s/g, '')}\u2069`)).filter(Boolean).slice(0, 5));
 
