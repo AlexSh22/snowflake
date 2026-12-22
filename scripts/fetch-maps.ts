@@ -8,11 +8,12 @@ import { download } from '../src/osm.ts';
 import { RESORTS, slug } from '../src/resorts.ts';
 import type { SkiMap } from '../src/types.ts';
 
+const only = process.argv.slice(2);
 const pause = (s: number) => new Promise((ok) => setTimeout(ok, s * 1000));
 async function retry<T>(f: () => Promise<T>, wait: number): Promise<T> {
   for (let i = 1; ; i++) {
     try { return await f(); } catch (e) {
-      if (i === 3) throw e;
+      if (i === (only.length ? 8 : 3)) throw e;
       console.log(`  try ${i} failed: ${e}`);
       await pause(wait * i);
     }
@@ -43,7 +44,6 @@ function commit(file: string, id: string) {
   git('push', '-q');
 }
 
-const only = process.argv.slice(2);
 mkdirSync('public/maps', { recursive: true });
 const stopAt = Date.now() + Number(process.env.MINUTES || 600) * 60000;
 // Three rounds: a server that was busy may answer later.
@@ -54,11 +54,14 @@ for (const r of [...RESORTS, ...RESORTS, ...RESORTS]) {
   if (old?.v === 2) continue;
   if (Date.now() > stopAt) { console.log('out of time, the rest is left for the next run'); break; }
   try {
-    const m = await retry(() => download(r.name, r), 30);
+    const m = await retry(async () => {
+      const x = await download(r.name, r);
+      // The small answer of a busy server has no places. It is better than nothing, but not than what we have.
+      if (old && x.v !== 2) throw new Error('only runs and lifts came back; the old map stays');
+      return x;
+    }, only.length ? 90 : 30);
     const lifts = m.ways.filter((w) => w.level === 'lift').length;
     if (!lifts || lifts === m.ways.length) throw new Error(`only ${m.ways.length} ways, ${lifts} lifts`);
-    // The small answer of a busy server has no places. It is better than nothing, but not than what we have.
-    if (old && m.v !== 2) throw new Error('only runs and lifts came back; the old map stays');
     let turned = 'directions not checked';
     try { turned = `turned: ${(await fixDirections(m)).join(', ') || 'none'}`; } catch (e) { console.log(`  heights: ${e}`); }
     writeFileSync(file, JSON.stringify(m));
