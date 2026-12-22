@@ -255,3 +255,19 @@ test('errors become short codes', () => {
   assert.equal(imageType(new Uint8Array([0xff, 0xd8, 0xff])), 'image/jpeg');
   assert.equal(imageType(new Uint8Array([0x89, 0x50, 0x4e, 0x47])), 'image/png');
 });
+
+test('avatar colour and changing your own profile', async () => {
+  const flo = id(7);
+  await db.query(`insert into auth.users (id, raw_user_meta_data) values ($1, '{"name":"Flo","color":"6"}')`, [flo]);
+  const mine = async () => (await user(flo, 'select name, color from profiles where id = $1', [flo]))[0];
+  assert.deepEqual(await mine(), { name: 'Flo', color: 6 });
+  await user(flo, `select set_profile('  Flora  ', 2)`);
+  assert.deepEqual(await mine(), { name: 'Flora', color: 2 });
+  for (const bad of [`set_profile('', 1)`, `set_profile('a@b.co', 1)`, `set_profile('Flo', 8)`, `set_profile('Flo', null)`])
+    await assert.rejects(user(flo, `select ${bad}`), /bad-value/, bad);
+  await assert.rejects(user(flo, `update profiles set name = 'x' where id = $1`, [flo]), /permission denied/);
+  await assert.rejects(as('anon', '', `select set_profile('x', 1)`), /permission denied/);
+  // A strange colour from the login is not an error.
+  await db.query(`insert into auth.users (id, raw_user_meta_data) values ($1, '{"name":"Gil","color":"99"}')`, [id(8)]);
+  assert.equal((await user(id(8), 'select color from profiles where id = $1', [id(8)]))[0].color, 0);
+});

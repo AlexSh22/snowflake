@@ -1,0 +1,20 @@
+name: Shared trip check
+# Two pretend friends on the real database. Runs only when the shared part changes, because every run leaves two guest logins.
+on:
+  push:
+    branches: [main, android-test-app]
+    paths: ['src/cloud*', 'supabase/**', 'scripts/check-cloud.ts', '.github/workflows/cloud.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run check-cloud

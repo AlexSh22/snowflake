@@ -61,7 +61,7 @@ const safe = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => async (...a
 };
 
 type AuthUser = { id: string; is_anonymous?: boolean; user_metadata?: Record<string, unknown> };
-const toUser = (u: AuthUser): User => ({ id: u.id, name: cleanName(u.user_metadata), guest: !!u.is_anonymous });
+const toUser = (u: AuthUser): User => ({ id: u.id, name: cleanName(u.user_metadata), color: Number(u.user_metadata?.color) || 0, guest: !!u.is_anonymous });
 /** The saved login. Without a network an old one can't be renewed, but the person is still signed in. */
 async function saved(): Promise<User | null> {
   try {
@@ -103,9 +103,9 @@ const inLine = <T>(f: () => Promise<T>) => {
   return next;
 };
 
-type Named = { user_id: string; profiles: { name: string } | null };
+type Named = { user_id: string; profiles: { name: string; color: number } | null };
 type Row<T> = T & Named;
-const NAME = 'user_id, profiles(name)';
+const NAME = 'user_id, profiles(name, color)';
 
 export const cloud: Cloud = {
   configured,
@@ -135,8 +135,14 @@ export const cloud: Cloud = {
   },
 
   providers,
-  enter: safe(async (name) => {
-    check(await db().auth.signInAnonymously({ options: { data: { name } } }));
+  enter: safe(async (name, color) => {
+    check(await db().auth.signInAnonymously({ options: { data: { name, color } } }));
+  }),
+  setProfile: safe(async (name, color) => {
+    await myId();
+    check(await db().rpc('set_profile', { new_name: name, new_color: color }));
+    // The login keeps a copy, so the name is known without a network. An outside account's own name comes first there.
+    check(await db().auth.updateUser({ data: { name, full_name: name, color } }));
   }),
 
   signIn: safe(async (provider) => {
@@ -205,7 +211,7 @@ export const cloud: Cloud = {
     const days = check(da) as unknown as { user_id: string; day: string; km: number; down: number; runs: number }[];
     const link = await photoLinks(photos.map((p) => p.path));
     return {
-      members: members.map((x) => ({ id: x.user_id, name: names.get(x.user_id)!, me: x.user_id === me, last: last.get(x.user_id) ?? null })),
+      members: members.map((x) => ({ id: x.user_id, name: names.get(x.user_id)!, color: x.profiles?.color ?? 0, me: x.user_id === me, last: last.get(x.user_id) ?? null })),
       pins: pins.map((p) => ({ id: p.id, t: p.t, kind: p.kind, note: p.note, lat: p.lat, lng: p.lng, ...who(p) })),
       photos: photos.flatMap((p) => {
         const url = link(p.path);

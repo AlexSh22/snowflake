@@ -94,7 +94,7 @@ function supabase(route) {
   if (path.endsWith('/group_members')) return answer([{ user_id: me.id, profiles: { name: me.user_metadata.name } }, { user_id: 'other', profiles: { name: 'דנה' } }]);
   return answer([]);
 }
-const backend = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const backend = process.env.EXPO_PUBLIC_SUPABASE_URL || /https:\/\/\w+\.supabase\.co/.exec(readFileSync(join(root, 'src/cloud-config.ts'), 'utf8'))?.[0];
 if (backend) await context.routeWebSocket(/\/realtime\//, () => {}); // Accepts the live-updates connection and stays silent.
 await context.route((url) => url.origin !== new URL(home).origin && url.protocol.startsWith('http'), (route) => {
   const { host } = new URL(route.request().url());

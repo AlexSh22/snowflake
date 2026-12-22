@@ -20,7 +20,7 @@ function SignIn() {
   const [trip, setTrip] = useState('');
   const start = () => void act(joining ? 'ההצטרפות נכשלה' : 'פתיחת הטיול נכשלה', async () => {
     store.saveSetting('my-name', name.trim());
-    await cloud.enter(name.trim());
+    await cloud.enter(name.trim(), 0);
     choose((joining ? await cloud.joinGroup(code.trim()) : await cloud.createGroup(trip.trim())).id);
   });
   const go = (p: Provider) => {
