@@ -3,6 +3,7 @@ import { cleanName, imageType, loginCode, switchedOn, toError } from './cloud-er
 import { PROJECT } from './cloud-config';
 import * as phone from './cloud-platform';
 import type { Cloud, Group, Shared, User } from './cloud-types';
+import { bytesOf, forget, shrink } from './shrink';
 import type { PinKind } from './types';
 
 // Expo replaces these two while building, so they have to be written out in full.
@@ -75,15 +76,17 @@ async function myId() {
   throw new Error((await saved()) ? 'offline' : 'not-signed-in');
 }
 
-const HOUR = 3600;
+/** Long enough for a day out. A new address would make the phone download the same picture again. */
+const LIFE = 24 * 3600;
 const links = new Map<string, { url: string; until: number }>();
 /** Keeps a photo's address while it is valid, so the picture isn't downloaded again on every change. */
 async function photoLinks(paths: string[]) {
   const now = Date.now();
   const missing = paths.filter((p) => (links.get(p)?.until ?? 0) < now);
   if (missing.length) {
-    for (const r of check(await db().storage.from(BUCKET).createSignedUrls(missing, HOUR)) ?? [])
-      if (r.path && r.signedUrl) links.set(r.path, { url: r.signedUrl, until: now + (HOUR - 600) * 1000 });
+    for (let i = 0; i < missing.length; i += 500)
+      for (const r of check(await db().storage.from(BUCKET).createSignedUrls(missing.slice(i, i + 500), LIFE)) ?? [])
+        if (r.path && r.signedUrl) links.set(r.path, { url: r.signedUrl, until: now + (LIFE - 3600) * 1000 });
   }
   return (p: string) => links.get(p)?.url;
 }
@@ -104,6 +107,20 @@ const inLine = <T>(f: () => Promise<T>) => {
 type Named = { user_id: string; profiles: { name: string; color: number } | null };
 type Row<T> = T & Named;
 const NAME = 'user_id, profiles(name, color)';
+type PinRow = Row<{ id: string; t: number; kind: PinKind; note: string; lat: number; lng: number }>;
+type PhotoRow = Row<{ id: string; t: number; path: string; thumb: string | null; lat: number | null; lng: number | null; alt: number | null }>;
+type DayRow = { user_id: string; day: string; km: number; down: number; runs: number };
+const kept = new Map<string, { version: string; me: string; members: Named[]; pins: PinRow[]; photos: PhotoRow[]; days: DayRow[] }>();
+/** The server gives at most 1000 rows at a time. */
+async function allPhotos(group: string) {
+  const all: PhotoRow[] = [];
+  for (let i = 0; i < 4000; i += 1000) {
+    const rows = check(await db().from('photos').select(`id, t, path, thumb, lat, lng, alt, ${NAME}`).eq('group_id', group).order('t', { ascending: false }).order('id').range(i, i + 999)) as unknown as PhotoRow[];
+    all.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return all;
+}
 
 export const cloud: Cloud = {
   configured,
@@ -186,8 +203,8 @@ export const cloud: Cloud = {
     if (!others?.length) {
       // The trip disappears with its last member, so its files have to go first.
       for (let i = 0; ; i += 100) {
-        const rows = check(await db().from('photos').select('path').eq('group_id', id).order('id').range(i, i + 99));
-        await removeFiles(rows.map((r) => r.path as string));
+        const rows = check(await db().from('photos').select('path, thumb').eq('group_id', id).order('id').range(i, i + 99));
+        await removeFiles(rows.flatMap((r) => [r.path, r.thumb].filter(Boolean) as string[]));
         if (rows.length < 100) break;
       }
     }
@@ -197,14 +214,30 @@ export const cloud: Cloud = {
   load: safe(async (group): Promise<Shared> => {
     const me = await myId();
     const from = (table: string, columns: string) => db().from(table).select(columns).eq('group_id', group);
-    const [m, pos, pi, ph, da] = await Promise.all([
-      from('group_members', NAME).order('joined_at'),
+    // Positions change all day. The rest is asked for again only when something in it changed, which saves most of the traffic.
+    const [head, pos] = await Promise.all([
+      db().from('groups').select('items_at').eq('id', group).maybeSingle(),
       from('positions', 'user_id, lat, lng, t'),
-      from('pins', `id, t, kind, note, lat, lng, ${NAME}`).order('t', { ascending: false }).limit(500),
-      from('photos', `id, t, path, lat, lng, alt, ${NAME}`).order('t', { ascending: false }).limit(500),
-      from('day_stats', 'user_id, day, km, down, runs').order('day', { ascending: false }).limit(1000),
     ]);
-    const members = check(m) as unknown as Named[];
+    const version = (check(head) as { items_at: string } | null)?.items_at;
+    if (!version) throw new Error('no-access');
+    let items = kept.get(group);
+    if (items?.version !== version || items.me !== me) {
+      const [m, pi, da, ph] = await Promise.all([
+        from('group_members', NAME).order('joined_at'),
+        from('pins', `id, t, kind, note, lat, lng, ${NAME}`).order('t', { ascending: false }).limit(500),
+        from('day_stats', 'user_id, day, km, down, runs').order('day', { ascending: false }).limit(1000),
+        allPhotos(group),
+      ]);
+      items = {
+        version, me, photos: ph,
+        members: check(m) as unknown as Named[],
+        pins: check(pi) as unknown as PinRow[],
+        days: check(da) as unknown as DayRow[],
+      };
+      kept.set(group, items);
+    }
+    const { members, pins, photos, days } = items;
     if (!members.some((x) => x.user_id === me)) throw new Error('no-access');
     const last = new Map((check(pos) as unknown as { user_id: string; lat: number; lng: number; t: number }[]).map((p) => [p.user_id, { lat: p.lat, lng: p.lng, t: p.t }]));
     const names = new Map(members.map((x) => [x.user_id, x.profiles?.name ?? cleanName(undefined)]));
@@ -212,16 +245,13 @@ export const cloud: Cloud = {
       by: names.get(x.user_id) ?? x.profiles?.name ?? cleanName(undefined),
       mine: x.user_id === me,
     });
-    const pins = check(pi) as unknown as Row<{ id: string; t: number; kind: PinKind; note: string; lat: number; lng: number }>[];
-    const photos = check(ph) as unknown as Row<{ id: string; t: number; path: string; lat: number | null; lng: number | null; alt: number | null }>[];
-    const days = check(da) as unknown as { user_id: string; day: string; km: number; down: number; runs: number }[];
-    const link = await photoLinks(photos.map((p) => p.path));
+    const link = await photoLinks(photos.flatMap((p) => (p.thumb ? [p.path, p.thumb] : [p.path])));
     return {
       members: members.map((x) => ({ id: x.user_id, name: names.get(x.user_id)!, color: x.profiles?.color ?? 0, me: x.user_id === me, last: last.get(x.user_id) ?? null })),
       pins: pins.map((p) => ({ id: p.id, t: p.t, kind: p.kind, note: p.note, lat: p.lat, lng: p.lng, ...who(p) })),
       photos: photos.flatMap((p) => {
         const url = link(p.path);
-        return url ? [{ id: p.id, t: p.t, url, lat: p.lat, lng: p.lng, alt: p.alt, ...who(p) }] : [];
+        return url ? [{ id: p.id, t: p.t, url, thumb: (p.thumb && link(p.thumb)) || url, lat: p.lat, lng: p.lng, alt: p.alt, ...who(p) }] : [];
       }),
       days: days.map((d) => ({ day: d.day, km: d.km, down: d.down, runs: d.runs, ...who(d) })),
     };
@@ -264,21 +294,36 @@ export const cloud: Cloud = {
   }),
 
   sharePhoto: safe(async (group, p) => {
-    const path = `${group}/${await myId()}/${phone.uuid()}`;
-    const bytes = await phone.photoBytes(p.uri);
-    check(await db().storage.from(BUCKET).upload(path, bytes, { contentType: imageType(new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength))), cacheControl: '31536000' }));
-    const r = await db().from('photos').insert({ group_id: group, t: Math.round(p.t), path, lat: p.lat, lng: p.lng, alt: p.alt });
-    if (r.error) {
-      await removeFiles([path]).catch(() => {});
-      throw r.error;
+    const folder = `${group}/${await myId()}`;
+    const source = await phone.photoSource(p.uri);
+    const send = async (longest: number, quality: number) => {
+      const small = await shrink(source, longest, quality);
+      try {
+        const bytes = await bytesOf(small), path = `${folder}/${phone.uuid()}`;
+        check(await db().storage.from(BUCKET).upload(path, bytes, { contentType: imageType(new Uint8Array(bytes, 0, Math.min(12, bytes.byteLength))), cacheControl: '31536000' }));
+        return path;
+      } finally { forget(small); }
+    };
+    const sent: string[] = [];
+    try {
+      sent.push(await send(2048, 0.8));
+      sent.push(await send(420, 0.65));
+      check(await db().from('photos').insert({ group_id: group, t: Math.round(p.t), path: sent[0], thumb: sent[1], lat: p.lat, lng: p.lng, alt: p.alt }));
+    } catch (e) {
+      await removeFiles(sent).catch(() => {});
+      throw e;
     }
+  }),
+  storageUsed: safe(async () => {
+    await myId();
+    return Number(check(await db().rpc('storage_used')));
   }),
   removePhoto: safe(async (id) => {
     const me = await myId();
-    const row = check(await db().from('photos').select('path').eq('id', id).eq('user_id', me).maybeSingle());
+    const row = check(await db().from('photos').select('path, thumb').eq('id', id).eq('user_id', me).maybeSingle());
     if (!row) return;
     // The file goes first: if this fails, the row is still there to try again.
-    await removeFiles([row.path as string]);
+    await removeFiles([row.path, row.thumb].filter(Boolean) as string[]);
     check(await db().from('photos').delete().eq('id', id));
   }),
 

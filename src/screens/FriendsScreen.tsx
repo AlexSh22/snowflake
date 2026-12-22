@@ -117,9 +117,9 @@ function GroupCards() {
         <Text style={u.text}>כדי לשתף, פתחו תמונה בלשונית "תמונות" או נקודה במפה ולחצו על שיתוף עם הקבוצה.</Text>
         {!!shared?.photos.length && (
           <View style={s.grid}>
-            {shared.photos.map((p) => (
+            {shared.photos.slice(0, 9).map((p) => (
               <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`תמונה של ${p.by}, ${when(p.t)}`} onPress={() => app.openPhoto({ shared: p })} style={s.tile}>
-                <Image source={{ uri: p.url }} style={s.image} resizeMode="cover" />
+                <Image source={{ uri: p.thumb }} style={s.image} resizeMode="cover" />
                 <Text numberOfLines={1} style={u.itemDetail}>{p.by}</Text>
               </Pressable>
             ))}

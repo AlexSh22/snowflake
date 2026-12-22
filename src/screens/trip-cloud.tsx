@@ -9,6 +9,11 @@ import { ask } from '../ui';
 import { problem } from './app';
 
 const SEND_EVERY = 30000;
+/** What Supabase's free plan stores, for all trips together. */
+export const STORAGE = 1024 ** 3;
+/** A shared photo with its preview takes about this much. */
+const PHOTO = 0.6 * 1024 ** 2;
+type Upload = { group: string; id: number };
 
 export function cloudMessage(e: unknown) {
   const m = e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e);
@@ -137,6 +142,68 @@ function useValue() {
     if (on) { setSharing(groupId); return; }
     stopSharing().catch((e) => ask('השיתוף הופסק', `המכשיר כבר לא שולח מיקום, אבל המיקום האחרון עדיין שמור בקבוצה. הוא יימחק כשיהיה חיבור. ${cloudMessage(e)}`));
   };
+  // Photos waiting to be shared. The list is saved, so it goes on after a lost connection or a closed app.
+  const [toSend, setToSend] = useState<Upload[]>(() => store.setting<Upload[]>('uploads', []));
+  const [batch, setBatch] = useState(toSend.length);
+  const [stuck, setStuck] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const waiting = useRef(toSend);
+  const working = useRef(false);
+  const newest = useRef(data);
+  newest.current = data;
+  const keep = (list: Upload[]) => { waiting.current = list; setToSend(list); store.saveSetting('uploads', list); };
+  useEffect(() => {
+    if (!userId || !toSend.length || working.current) return;
+    working.current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void (async () => {
+      let lost = 0;
+      try {
+        // The last try may have arrived even though the answer did not.
+        const done = async (u: Upload, t: number) => {
+          if (!retry) return false;
+          return (await cloud.load(u.group)).photos.some((p) => p.mine && p.t === t);
+        };
+        for (let next = waiting.current[0], first = true; next; next = waiting.current[0], first = false) {
+          const p = store.photos().find((x) => x.id === next.id);
+          try {
+            if (p && !(first && (await done(next, p.t)))) await cloud.sharePhoto(next.group, p);
+          } catch (e) {
+            const m = e instanceof Error ? e.message : '';
+            if (m === 'offline' || m === 'not-signed-in') throw e;
+            console.warn('upload:', m);
+            lost++;
+          }
+          setStuck(false);
+          keep(waiting.current.slice(1));
+        }
+        setBatch(0);
+        if (lost) ask(lost === 1 ? 'תמונה אחת לא שותפה' : `${lost} תמונות לא שותפו`, 'הן נשארו במכשיר. אפשר לפתוח אותן ולנסות לשתף שוב.');
+        void reload();
+      } catch {
+        setStuck(true);
+        timer = setTimeout(() => setRetry((n) => n + 1), 20000);
+      } finally { working.current = false; }
+    })();
+    return () => { if (!working.current) clearTimeout(timer); };
+  }, [userId, toSend.length > 0, retry, reload]);
+  /** Queues photos of this phone for a trip, skipping those that are already there. Returns how many were added. */
+  const upload = async (to: Group, ids: number[]) => {
+    const there = newest.current?.group === to.id ? newest.current.shared.photos : [];
+    const all = store.photos();
+    const fresh = ids.filter((id) => {
+      const p = all.find((x) => x.id === id);
+      return p && !there.some((x) => x.mine && x.t === p.t) && !waiting.current.some((u) => u.id === id && u.group === to.id);
+    });
+    if (!fresh.length) return 0;
+    const used = await cloud.storageUsed().catch(() => 0);
+    if (used + fresh.length * PHOTO > STORAGE * 0.98) { ask('אין מספיק מקום באלבום', 'האחסון המשותף כמעט מלא. מחקו תמונות מהאלבום או מטיולים ישנים ונסו שוב. התמונות נשארו במכשיר.'); return 0; }
+    keep([...waiting.current, ...fresh.map((id) => ({ group: to.id, id }))]);
+    setBatch(waiting.current.length);
+    return fresh.length;
+  };
+  const cancelUploads = () => { keep([]); setBatch(0); setStuck(false); };
+
   const startSharing = (id: string) => setSharing(id);
   /** Runs a change in the cloud, then loads the result. */
   const act = async (title: string, job: () => Promise<unknown>) => {
@@ -144,7 +211,7 @@ function useValue() {
     try { await job(); await reload(); return true; } catch (e) { cloudFailed(title)(e); return false; } finally { setLoading(false); }
   };
 
-  return { user, known, welcome, setWelcome, startSharing, groups, group, choose, shared, error, loading, sharing, sendError, setLocation, stopSharing, reload, act };
+  return { user, known, welcome, setWelcome, startSharing, upload, cancelUploads, uploads: { left: toSend.length, all: Math.max(batch, toSend.length), stuck }, groups, group, choose, shared, error, loading, sharing, sendError, setLocation, stopSharing, reload, act };
 }
 const Context = createContext<ReturnType<typeof useValue> | null>(null);
 export const useFriends = () => useContext(Context)!;

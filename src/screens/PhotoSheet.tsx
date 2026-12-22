@@ -62,12 +62,9 @@ export function PhotoSheet() {
     }]);
   };
   const toGroup = async () => {
-    setBusy(true);
-    const { t, lat, lng, alt } = p;
     const group = friends.group!;
     close();
-    if (await friends.act('שיתוף התמונה נכשל', () => cloud.sharePhoto(group.id, { uri: local!.uri, t, lat, lng, alt }))) ask('התמונה שותפה', `חברי הקבוצה ${group.name} יכולים לראות אותה.`);
-    setBusy(false);
+    if (await friends.upload(group, [local!.id])) ask('התמונה בדרך לאלבום', `חברי הקבוצה ${group.name} יראו אותה בעוד רגע.`);
   };
 
   return (
@@ -83,6 +80,7 @@ export function PhotoSheet() {
           <View style={u.half}><Button label="גוגל מפות" onPress={() => void Linking.openURL(googleMaps(at))} /></View>
         </View>
       )}
+      {local && !at && !already && <Button label="סימון המקום במפה" icon="pin" onPress={() => { close(); app.setLocating(local); app.setTab('map'); }} />}
       <Button label="שיתוף" onPress={share} disabled={busy} />
       {local && friends.group && <Button label={already ? 'התמונה כבר בקבוצה' : `שיתוף עם הקבוצה ${friends.group.name}`} onPress={toGroup} disabled={busy || already} />}
       <View style={u.row}>

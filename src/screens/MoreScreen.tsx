@@ -6,6 +6,8 @@ import * as store from '../store';
 import type { Point } from '../types';
 import { ask, Button, C, Chip, Icon, Toggle, u, web, when } from '../ui';
 import { weather, type Weather } from '../weather';
+import { cloud } from '../cloud';
+import { STORAGE, useFriends } from './trip-cloud';
 import { googleMaps, useApp } from './app';
 import { shareMessage } from './share';
 
@@ -206,11 +208,34 @@ function Look() {
 }
 
 const page = (name: string, body: ReactNode) => <ScrollView key={name} contentContainerStyle={u.page} keyboardShouldPersistTaps="handled">{body}</ScrollView>;
+/** How full the shared album is. */
+function Storage() {
+  const { user } = useFriends();
+  const [used, setUsed] = useState<number | null>(null);
+  useEffect(() => {
+    if (!user) return;
+    let on = true;
+    cloud.storageUsed().then((n) => { if (on) setUsed(n); }, () => {});
+    return () => { on = false; };
+  }, [user]);
+  if (!user || used == null) return null;
+  const share = Math.min(1, used / STORAGE), full = share >= 0.8;
+  return (
+    <View style={u.card}>
+      <Text style={u.h2}>האחסון של האלבום המשותף</Text>
+      <View style={s.track}><View style={[s.fill, { width: `${Math.max(1, share * 100)}%` }, full && { backgroundColor: C.red }]} /></View>
+      <Text style={u.text}>{`${used < 1e8 ? (used / 1048576).toFixed(1) : Math.round(used / 1048576)} מתוך 1,024 מגה-בייט, לכל הטיולים יחד. יש מקום לעוד כ-${Math.max(0, Math.floor((STORAGE - used) / 629146))} תמונות.`}</Text>
+      {full && <Text style={u.error}>האחסון מתמלא. מחקו תמונות מהאלבום או עזבו טיולים ישנים.</Text>}
+    </View>
+  );
+}
+
 export const WeatherScreen = () => page('weather', <Forecast />);
 export const PackingScreen = () => page('packing', <PackingList />);
 export const EmergencyScreen = () => page('emergency', <Emergency />);
 export const SettingsScreen = () => page('settings', (
   <>
+    <Storage />
     <Look />
     {!web && (
       <View style={u.card}>
@@ -221,13 +246,14 @@ export const SettingsScreen = () => page('settings', (
     )}
     <View style={u.card}>
       <Text style={u.h2}>על האפליקציה</Text>
-      <Text style={u.text}>Snowflake היא אפליקציה פרטית לטיולי סקי עם חברים. המפה מ-OpenStreetMap, התחזית מ-Open-Meteo. היא לא מיועדת לבטיחות או לניווט מחוץ למסלולים.</Text>
+      <Text style={u.text}>אפליקציה פרטית לטיולי סקי עם חברים. המפה מגיעה מ-OpenStreetMap והתחזית מ-Open-Meteo. האפליקציה לא מיועדת לבטיחות או לניווט מחוץ למסלולים.</Text>
       <Button label="הגרסה האחרונה" icon="download" onPress={() => void Linking.openURL('https://github.com/AlexSh22/snowflake/releases/latest')} />
     </View>
   </>
 ));
 
 const s = StyleSheet.create({
+  track: { height: 14, borderRadius: 7, backgroundColor: '#E6EEF7', overflow: 'hidden' }, fill: { height: 14, borderRadius: 7, backgroundColor: C.blue },
   sos: { minHeight: 76, borderRadius: 14, backgroundColor: C.red, alignItems: 'center', justifyContent: 'center' },
   sosText: { fontSize: 28, fontWeight: '800', color: '#fff' },
   position: { backgroundColor: '#F4F7FA', borderRadius: 12, padding: 12, gap: 4 },

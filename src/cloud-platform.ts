@@ -1,5 +1,4 @@
 import * as Crypto from 'expo-crypto';
-import { File } from 'expo-file-system';
 import * as Linking from 'expo-linking';
 import Storage from 'expo-sqlite/kv-store';
 import * as WebBrowser from 'expo-web-browser';
@@ -45,4 +44,6 @@ export function onActive(f: (active: boolean) => void) {
   f(AppState.currentState === 'active');
   AppState.addEventListener('change', (s) => f(s === 'active'));
 }
-export const photoBytes = (uri: string) => new File(uri).arrayBuffer();
+
+/** The address that `shrink` can read. */
+export const photoSource = async (uri: string) => uri;

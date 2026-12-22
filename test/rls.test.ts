@@ -12,7 +12,7 @@ const stub = `
   create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, unique (bucket_id, name));
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb, unique (bucket_id, name));
   alter table storage.objects enable row level security;
   grant all on storage.objects, storage.buckets to anon, authenticated;
   create publication supabase_realtime;
@@ -276,4 +276,34 @@ test('login buttons appear only for what is switched on', () => {
   assert.deepEqual(switchedOn({ external: { google: true, facebook: false, anonymous_users: true, github: true } }), ['google']);
   assert.deepEqual(switchedOn({ external: { google: true, facebook: true } }), ['google', 'facebook']);
   for (const odd of [null, {}, { external: null }, { external: { google: 'yes' } }]) assert.deepEqual(switchedOn(odd), []);
+});
+
+test('photo previews, the storage meter, and a quiet album', async () => {
+  const g = await create(ann);
+  const file = (n: number, who = ann) => `${g.id}/${who}/00000000-0000-4000-8000-0000000000a${n}`;
+  const add = (path: string, thumb: string | null) => user(ann, 'insert into photos (group_id, t, path, thumb) values ($1, 1, $2, $3)', [g.id, path, thumb]);
+  const items = async () => (await db.query<Row>('select items_at::text as x from public.groups where id = $1', [g.id])).rows[0].x;
+  const pause = () => new Promise((ok) => setTimeout(ok, 5));
+  await add(file(1), file(2));
+  await add(file(3), null);
+  await assert.rejects(add(file(4), file(5, ben)), /photos_thumb_path/);
+  await assert.rejects(add(file(6), 'https://evil.example/x'), /photos_thumb_path/);
+
+  let before = await items();
+  await pause();
+  await move(ann, g.id, 1);
+  assert.equal(await items(), before, 'a position must not make everyone load the album again');
+  for (const change of [() => join(ben, g.code), () => pin(ann, g.id), () => user(ben, `select set_profile('Ben', 1)`), () => user(ann, 'delete from photos where thumb is null')]) {
+    await pause();
+    await change();
+    const now = await items();
+    assert.notEqual(now, before, String(change));
+    before = now;
+  }
+
+  const used = async (uid: string) => Number((await user(uid, 'select storage_used() as n'))[0].n);
+  const start = await used(ann);
+  await db.query(`insert into storage.objects (bucket_id, name, metadata) values ('photos', $1, '{"size": 1500}'), ('other', 'x', '{"size": 9}')`, [file(1)]);
+  assert.equal((await used(eve)) - start, 1500);
+  await assert.rejects(as('anon', '', 'select storage_used()'), /permission denied/);
 });

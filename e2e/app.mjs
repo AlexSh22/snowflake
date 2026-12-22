@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { jpeg } from '../test/exif-maker.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
@@ -75,7 +76,8 @@ page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text
 const me = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', is_anonymous: true, user_metadata: {} };
 const trip = { id: '00000000-0000-4000-8000-0000000000aa', name: 'גודאורי 2026', code: 'ABCD234567' };
 let joined = false, erased = false;
-const positions = [];
+const positions = [], rows = [], files = new Map();
+let offline = false;
 function supabase(route) {
   const request = route.request();
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
@@ -94,7 +96,24 @@ function supabase(route) {
     joined = true;
     return answer(trip);
   }
-  if (path.endsWith('/groups')) return answer(joined ? [trip] : []);
+  if (path.endsWith('/rpc/storage_used')) return answer(files.size * 300000);
+  if (path.endsWith('/groups')) {
+    // One trip is asked for as a single row.
+    if (/items_at/.test(request.url())) return answer({ items_at: `v${rows.length}` });
+    return answer(joined ? [trip] : []);
+  }
+  if (path.includes('/storage/v1/object/sign/') && request.method() === 'GET') return route.fulfill({ headers, contentType: 'image/jpeg', body: files.get(path.split('/photos/')[1]) ?? Buffer.alloc(0) });
+  if (path.includes('/storage/v1/object/sign/')) return answer(request.postDataJSON().paths.map((p) => ({ path: p, signedURL: `/object/sign/photos/${p}?token=x`, error: null })));
+  if (path.includes('/storage/v1/object/photos')) {
+    if (request.method() !== 'POST') return answer([]);
+    if (offline) return route.abort();
+    files.set(path.split('/photos/')[1], request.postDataBuffer());
+    return answer({ Key: path, Id: 'x' });
+  }
+  if (path.endsWith('/rest/v1/photos')) {
+    if (request.method() === 'POST') { rows.push({ id: `p${rows.length}`, user_id: me.id, profiles: { name: 'אלכס', color: 2 }, ...request.postDataJSON() }); return answer(null, 201); }
+    return answer([...rows].sort((a, b) => b.t - a.t));
+  }
   if (path.endsWith('/positions')) {
     if (request.method() === 'POST') positions.push(request.postDataJSON());
     if (request.method() === 'DELETE') erased = true;
@@ -334,6 +353,76 @@ try {
     await tab('חברים');
     await until('still signed in', async () => (await text()).includes(trip.code));
   });
+  await step('photos from the gallery find their place and reach the album', async () => {
+    // A real picture, with the camera's data put in after its first two bytes.
+    const plain = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const x = c.getContext('2d'); x.fillStyle = '#48a'; x.fillRect(0, 0, 3000, 2000); x.fillStyle = '#fff'; x.fillRect(500, 900, 2000, 900); return c.toDataURL('image/jpeg', 0.9).split(',')[1]; }), 'base64');
+    const withData = (o) => { const head = Buffer.from(jpeg(o)).subarray(8, -2); return Buffer.concat([plain.subarray(0, 2), head, plain.subarray(2)]); };
+    const track = (await saved()).trips.at(-1);
+    const pad = (n) => String(n).padStart(2, '0');
+    const camera = await page.evaluate((t) => { const d = new Date(t); return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]; }, track.start + 5000);
+    const time = `${camera[0]}:${pad(camera[1])}:${pad(camera[2])} ${pad(camera[3])}:${pad(camera[4])}:${pad(camera[5])}`;
+    const list = [
+      { name: 'during.jpg', mimeType: 'image/jpeg', buffer: withData({ time }) },
+      { name: 'gps.jpg', mimeType: 'image/jpeg', buffer: withData({ time: '2026:12:20 09:00:00', lat: [42.5, 'N'], lng: [44.5, 'E'], alt: 3000 }) },
+      { name: 'old.jpg', mimeType: 'image/jpeg', buffer: withData({ time: '2026:12:19 09:00:00' }) },
+    ];
+    await tab('תמונות');
+    const before = (await saved()).photos.length;
+    const choose = async () => { const [c] = await Promise.all([page.waitForEvent('filechooser'), button('הוספה מהגלריה').click()]); await c.setFiles(list); };
+    await choose();
+    await until('the result is explained', async () => (await text()).includes('נוספו 3 תמונות'), 20000);
+    await shot('8-gallery');
+    const photos = (await saved()).photos.slice(before);
+    const [during, gps, old] = [track.start + 5000, 0, 0].map((t, i) => (i === 0 ? photos.find((p) => Math.abs(p.t - t) < 2000) : i === 1 ? photos.find((p) => p.lng === 44.5) : photos.find((p) => p.lat == null)));
+    assert.ok(during && Math.abs(during.lat - base.lat) < 0.003, 'placed by the recording');
+    assert.ok(gps && gps.alt === 3000, 'placed by its own GPS');
+    assert.ok(old, 'a photo from another day has no place');
+
+    offline = true;
+    await button(`שיתוף עם ${trip.name}`).click();
+    await until('it waits without a connection', async () => (await text()).includes('השיתוף ימשיך לבד'));
+    assert.equal(rows.length, 0);
+    await page.reload();
+    await page.getByRole('tab', { name: 'מפה' }).waitFor();
+    await page.waitForTimeout(500);
+    offline = false;
+    await tab('תמונות');
+    await until('it continues after the connection returns', () => rows.length === 3, 45000);
+    assert.equal(files.size, 6, 'each photo has a preview');
+    for (const p of rows) {
+      const full = files.get(p.path), small = files.get(p.thumb);
+      assert.ok(small.length < full.length / 3 && small.length < 60000, `${small.length} of ${full.length}`);
+      assert.ok(!full.includes('Exif'), 'the camera data is not sent');
+    }
+    await button('אלבום משותף').click();
+    await until('the album shows them', async () => (await page.getByRole('button', { name: /^תמונה של אלכס/ }).count()) === 3);
+    await choose();
+    await until('the same photos are not added twice', async () => (await text()).includes('3 תמונות כבר נוספו קודם'), 20000);
+    await button('סגירה').click();
+    await button('שלי').click();
+  });
+  await step('a photo without a place is put on the map by hand', async () => {
+    await page.getByRole('button', { name: /^תמונה, 19\.12/ }).click();
+    await page.waitForTimeout(600); // The previous dialog fades out.
+    assert.equal(await button('סימון המקום במפה').count(), 0, 'not after it was shared');
+    await button('סגירה').click();
+    const [c] = await Promise.all([page.waitForEvent('filechooser'), button('הוספה מהגלריה').click()]);
+    const png = await page.evaluate(() => { const k = document.createElement('canvas'); k.width = 50; k.height = 40; return k.toDataURL('image/png').split(',')[1]; });
+    await c.setFiles([{ name: 'IMG_20261218_080000.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }]);
+    await until('it is added', async () => (await text()).includes('נוספה תמונה אחת'));
+    await page.waitForTimeout(600);
+    await button('סגירה').click();
+    await page.getByRole('button', { name: /^תמונה, 18\.12/ }).click();
+    await button('סימון המקום במפה').click();
+    await until('the map asks for the place', async () => (await text()).includes('איפה צולמה התמונה'));
+    await page.mouse.click(195, 380);
+    await until('the place is saved', async () => (await saved()).photos.some((p) => new Date(p.t).getDate() === 18 && p.lat != null));
+  });
+  await step('the storage meter', async () => {
+    await menu('הגדרות');
+    await until('it shows the space', async () => /1\.7 מתוך 1,024/.test(await text()));
+    await shot('10-settings');
+  });
   await step('a friend on the map', async () => {
     await tab('מפה');
     await page.getByRole('button', { name: /^דנה, / }).waitFor();
@@ -388,7 +477,7 @@ try {
     assert.ok(!guest.url().includes('join'), 'the code leaves the address');
     await other.close();
   });
-  await step('no errors in the page', () => assert.deepEqual(errors.filter((e) => !/status of 400/.test(e)), [])); // The wrong trip code answers 400.
+  await step('no errors in the page', () => assert.deepEqual(errors.filter((e) => !/status of 400|ERR_FAILED/.test(e)), [])); // The wrong trip code answers 400, and one upload was cut off on purpose.
 } finally {
   await browser.close();
   server.close();

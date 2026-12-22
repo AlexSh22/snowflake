@@ -203,7 +203,11 @@ export function MapScreen({ visible }: { visible: boolean }) {
     if (type === 'spin') { const p = shared?.pins.find((x) => x.id === key); if (p) setOpened({ shared: p }); }
     if (type === 'member') { const m = shared?.members.find((x) => x.id === key); if (m) setOpened({ member: m }); }
   };
-  const onTap = useCallback((p: Place) => { if (placing) { setPlacing(false); setDraft(p); } }, [placing]);
+  const { locating, setLocating, refresh } = app;
+  const onTap = useCallback((p: Place) => {
+    if (locating) { store.placePhoto(locating.id, { ...p, alt: null }); setLocating(null); refresh(); return; }
+    if (placing) { setPlacing(false); setDraft(p); }
+  }, [placing, locating, setLocating, refresh]);
   const startPlacing = () => {
     if (!map && !marks.length && !me && !route.length) return ask('אין עדיין מפה לסמן עליה', 'בחרו אתר סקי, או לחצו על "איפה אני", ואז הוסיפו נקודה.');
     setNote('');
@@ -271,7 +275,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       </View>}
 
       <View style={s.map}>
-        <MapView key={map?.saved ?? 0} map={map} marks={marks} route={route} way={way} closed={app.closed} me={me} focus={focus} placing={placing} onTap={onTap} onMark={onMark} />
+        <MapView key={map?.saved ?? 0} map={map} marks={marks} route={route} way={way} closed={app.closed} me={me} focus={focus} placing={placing || !!locating} onTap={onTap} onMark={onMark} />
         {!map && !marks.length && !route.length && !me && (
           <View style={s.empty}>
             <Icon name="map" size={56} color={C.soft} width={1.4} />
@@ -283,8 +287,14 @@ export function MapScreen({ visible }: { visible: boolean }) {
             <Text style={[s.closedText, app.closed.length > 0 && { color: C.red }]}>{`רכבלים סגורים${app.closed.length ? `: ${app.closed.length}` : ''}`}</Text>
           </Pressable>
         )}
-        {(placing || (trip && !app.goal) || far > 20000 || offer || app.stop) && (
+        {(placing || locating || (trip && !app.goal) || far > 20000 || offer || app.stop) && (
           <View style={s.notes}>
+            {locating && (
+              <View style={s.banner}>
+                <Text style={s.bannerText}>{`איפה צולמה התמונה מ-${when(locating.t)}? לחצו על המקום.`}</Text>
+                <Pressable accessibilityRole="button" onPress={() => setLocating(null)} style={s.bannerButton}><Text style={s.bannerAction}>ביטול</Text></Pressable>
+              </View>
+            )}
             {placing && (
               <View style={s.banner}>
                 <Text style={s.bannerText}>לחצו על המקום במפה</Text>

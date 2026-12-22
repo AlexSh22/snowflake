@@ -60,12 +60,20 @@ try {
   // The smallest JPEG header is enough: the server checks the declared type, not the picture.
   const path = `${trip.id}/${annId}/${randomUUID()}`;
   ok(await ann.storage.from('photos').upload(path, new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { contentType: 'image/jpeg' }));
-  ok(await ann.from('photos').insert({ group_id: trip.id, t: Date.now(), path, lat: 42.48, lng: 44.48, alt: 2200 }));
+  const thumb = `${trip.id}/${annId}/${randomUUID()}`;
+  ok(await ann.storage.from('photos').upload(thumb, new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { contentType: 'image/jpeg' }));
+  const items = async () => (ok(await ben.from('groups').select('items_at').eq('id', trip!.id).single()) as any).items_at;
+  const quiet = await items();
+  ok(await ann.from('positions').upsert({ group_id: trip.id, t: Date.now(), lat: 42.49, lng: 44.48 }, { onConflict: 'group_id,user_id' }));
+  assert.equal(await items(), quiet, 'a position must not reload the album');
+  ok(await ann.from('photos').insert({ group_id: trip.id, t: Date.now(), path, thumb, lat: 42.48, lng: 44.48, alt: 2200 }));
+  assert.notEqual(await items(), quiet);
+  assert.ok(Number(ok(await ben.rpc('storage_used'))) >= 8);
   const [link] = ok(await ben.storage.from('photos').createSignedUrls([path], 60));
   assert.equal((await fetch(link.signedUrl)).status, 200);
   assert.ok((await nobody.storage.from('photos').createSignedUrl(path, 60)).error, 'a stranger must not get the photo');
   assert.ok((await ben.storage.from('photos').upload(`${trip.id}/${annId}/${randomUUID()}`, new Uint8Array([1]), { contentType: 'image/jpeg' })).error);
-  ok(await ann.storage.from('photos').remove([path]));
+  ok(await ann.storage.from('photos').remove([path, thumb]));
   say('a photo is shared with the friend only');
 
   ok(await ben.rpc('set_profile', { new_name: 'Check C', new_color: 1 }));

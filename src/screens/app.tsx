@@ -70,6 +70,8 @@ function useValue() {
   const [focus, setFocus] = useState<Focus | null>(null);
   const [photo, openPhoto] = useState<OpenPhoto | null>(null);
   const [sharing, setSharing] = useState<Shareable | null>(null);
+  /** A photo waiting for a tap on the map. */
+  const [locating, setLocating] = useState<Photo | null>(null);
   const [replay, setReplay] = useState<number | null>(null);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
 
@@ -183,7 +185,7 @@ function useValue() {
   return {
     tab, setTab, tick, refresh, busy, run, broken, recording, trips, photos, pins, live, map, saveMap,
     routeTrip, setRouteTrip, focus, setFocus, photo, openPhoto, camera, showOnMap,
-    level, chooseLevel, goal, setGoal, goTo, sharing, setSharing, replay, setReplay, stop, setStop, closed, setClosed,
+    level, chooseLevel, goal, setGoal, goTo, sharing, setSharing, locating, setLocating, replay, setReplay, stop, setStop, closed, setClosed,
   };
 }
 const Context = createContext<ReturnType<typeof useValue> | null>(null);
