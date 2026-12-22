@@ -30,7 +30,16 @@ jobs:
           grep -q "versionCode $GITHUB_RUN_NUMBER$" android/app/build.gradle
       - name: Build
         # Signed with the template's fixed test key, so new versions install over old ones.
-        run: cd android && ./gradlew assembleRelease --no-daemon
+        # A failure in the first minutes is a download server not answering, so it gets two more tries.
+        run: |
+          cd android
+          for try in 1 2 3; do
+            SECONDS=0
+            ./gradlew assembleRelease --no-daemon && exit 0
+            [ "$SECONDS" -lt 180 ] || exit 1
+            sleep 60
+          done
+          exit 1
         env:
           # Public values. Without them the app works, but sharing with friends is off.
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
