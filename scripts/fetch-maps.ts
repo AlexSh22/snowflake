@@ -46,7 +46,8 @@ function commit(file: string, id: string) {
 const only = process.argv.slice(2);
 mkdirSync('public/maps', { recursive: true });
 const stopAt = Date.now() + Number(process.env.MINUTES || 600) * 60000;
-for (const r of RESORTS) {
+// Three rounds: a server that was busy may answer later.
+for (const r of [...RESORTS, ...RESORTS, ...RESORTS]) {
   const id = slug(r.en), file = `public/maps/${id}.json`;
   if (only.length && !only.includes(id)) continue;
   const old = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as SkiMap) : null;
