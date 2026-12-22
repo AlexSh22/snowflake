@@ -11,7 +11,7 @@
 > 3. ב־Supabase: ‏**Authentication ← Sign In / Providers** (?), מפעילים **Allow anonymous sign-ins** ושומרים.
 > 4. סעיף 6: חיבור ל־GitHub.
 >
-> סעיפים 3, 4 ו־5 נחוצים רק אם רוצים גם כפתורי Google או Facebook. במקרה כזה מוסיפים ב־GitHub עוד משתנה, `EXPO_PUBLIC_LOGIN_PROVIDERS`, עם הערך `google` או `google,facebook`.
+> סעיפים 3, 4 ו־5 נחוצים רק אם רוצים גם כפתורי Google או Facebook. הכפתור מופיע באפליקציה לבד ברגע שמפעילים את הספק ב־Supabase, בלי גרסה חדשה.
 
 האפליקציה עובדת גם בלי כל זה. ההגדרה כאן מוסיפה התחברות עם Google ועם Facebook, ושיתוף נקודות, תמונות, מיקום וסיכומי יום עם חברים.
 

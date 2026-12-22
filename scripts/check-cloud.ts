@@ -9,6 +9,9 @@ const make = () => createClient(PROJECT.url, PROJECT.key, { auth: { persistSessi
 const ok = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data; };
 const say = (t: string) => console.log(`ok   ${t}`);
 
+const settings = await (await fetch(`${PROJECT.url}/auth/v1/settings`, { headers: { apikey: PROJECT.key } })).json() as any;
+console.log(`logins that are on: ${Object.keys(settings.external ?? {}).filter((k) => settings.external[k]).join(', ')}`);
+
 const ann = make(), ben = make(), nobody = make();
 const enter = async (c: typeof ann, name: string, color: number) =>
   (await c.auth.signInAnonymously({ options: { data: { name, color } } }));

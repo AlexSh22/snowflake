@@ -1,15 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { cleanName, imageType, loginCode, toError } from './cloud-errors';
+import { cleanName, imageType, loginCode, switchedOn, toError } from './cloud-errors';
 import { PROJECT } from './cloud-config';
 import * as phone from './cloud-platform';
-import type { Cloud, Group, Provider, Shared, User } from './cloud-types';
+import type { Cloud, Group, Shared, User } from './cloud-types';
 import type { PinKind } from './types';
 
 // Expo replaces these two while building, so they have to be written out in full.
 const URL_ = process.env.EXPO_PUBLIC_SUPABASE_URL || PROJECT.url;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY || PROJECT.key;
-// For example "google" or "google,facebook", once they are set up in Supabase.
-const providers = String(process.env.EXPO_PUBLIC_LOGIN_PROVIDERS ?? '').split(',').filter((p): p is Provider => p === 'google' || p === 'facebook');
 const configured = !!URL_ && !!KEY;
 
 const SESSION = 'snowflake-auth';
@@ -134,7 +132,15 @@ export const cloud: Cloud = {
     };
   },
 
-  providers,
+  async providers() {
+    if (!configured) return [];
+    try {
+      const r = await fetch(`${URL_}/auth/v1/settings`, { headers: { apikey: KEY } });
+      return r.ok ? switchedOn(await r.json()) : [];
+    } catch {
+      return [];
+    }
+  },
   enter: safe(async (name, color) => {
     check(await db().auth.signInAnonymously({ options: { data: { name, color } } }));
   }),

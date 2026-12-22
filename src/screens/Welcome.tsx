@@ -33,7 +33,14 @@ export function Welcome() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [group, setGroup] = useState<Group | null>(null);
+  const [providers, setProviders] = useState<Provider[]>([]);
   const { known, user, setWelcome, welcome } = f;
+  useEffect(() => {
+    if (!welcome || user) return;
+    let on = true;
+    void cloud.providers().then((p) => { if (on) setProviders(p); });
+    return () => { on = false; };
+  }, [welcome, user]);
   // Opens by itself once, or whenever an invitation link was followed.
   useEffect(() => {
     if (!cloud.configured || !known) return;
@@ -97,7 +104,7 @@ export function Welcome() {
                     <Swatches value={color} onChange={setColor} />
                     <Button label="המשך" kind="go" onPress={next} />
                     <Text style={u.text}>בלי סיסמה ובלי הרשמה. הכניסה נשמרת במכשיר הזה.</Text>
-                    {cloud.providers.map((p) => <Button key={p} label={p === 'google' ? 'כניסה עם Google' : 'כניסה עם Facebook'} onPress={() => outside(p)} disabled={busy} />)}
+                    {providers.map((p) => <Button key={p} label={p === 'google' ? 'כניסה עם Google' : 'כניסה עם Facebook'} onPress={() => outside(p)} disabled={busy} />)}
                   </>
                 )}
                 {step === 1 && (

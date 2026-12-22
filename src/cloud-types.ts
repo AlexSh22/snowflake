@@ -20,8 +20,8 @@ export interface Cloud {
   configured: boolean;
   /** Calls back at once with the current user (or null), then on every change. Returns an unsubscribe. */
   onUser(f: (u: User | null) => void): () => void;
-  /** Outside logins that are switched on. Entering with a name always works. */
-  providers: Provider[];
+  /** Outside logins that are switched on in Supabase right now, so turning one on needs no new version. Empty without a network. */
+  providers(): Promise<Provider[]>;
   /** Enters with a name only, with no account or password. */
   enter(name: string, color: number): Promise<void>;
   /** Changes this person's own name and avatar colour (0 to 7), also for their friends. */

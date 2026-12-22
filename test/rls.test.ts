@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test, { before } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { cleanName, imageType, loginCode, toError } from '../src/cloud-errors.ts';
+import { cleanName, imageType, loginCode, switchedOn, toError } from '../src/cloud-errors.ts';
 
 /** A real Postgres with the parts of Supabase that the migrations rely on. */
 const stub = `
@@ -270,4 +270,10 @@ test('avatar colour and changing your own profile', async () => {
   // A strange colour from the login is not an error.
   await db.query(`insert into auth.users (id, raw_user_meta_data) values ($1, '{"name":"Gil","color":"99"}')`, [id(8)]);
   assert.equal((await user(id(8), 'select color from profiles where id = $1', [id(8)]))[0].color, 0);
+});
+
+test('login buttons appear only for what is switched on', () => {
+  assert.deepEqual(switchedOn({ external: { google: true, facebook: false, anonymous_users: true, github: true } }), ['google']);
+  assert.deepEqual(switchedOn({ external: { google: true, facebook: true } }), ['google', 'facebook']);
+  for (const odd of [null, {}, { external: null }, { external: { google: 'yes' } }]) assert.deepEqual(switchedOn(odd), []);
 });

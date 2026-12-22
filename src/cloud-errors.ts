@@ -44,3 +44,9 @@ export function imageType(b: Uint8Array) {
   if (s.slice(4, 8) === 'ftyp') return 'image/heic';
   return 'image/jpeg';
 }
+
+/** Reads which outside logins are on from Supabase's public settings. */
+export function switchedOn(settings: unknown): ('google' | 'facebook')[] {
+  const external = (settings as { external?: Record<string, unknown> } | null)?.external ?? {};
+  return (['google', 'facebook'] as const).filter((p) => external[p] === true);
+}

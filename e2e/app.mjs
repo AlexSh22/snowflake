@@ -82,6 +82,7 @@ function supabase(route) {
   const answer = (json, status = 200) => route.fulfill({ status, headers, json });
   const path = new URL(request.url()).pathname;
   if (request.method() === 'OPTIONS') return answer({});
+  if (path.endsWith('/auth/v1/settings')) return answer({ external: { google: true, facebook: false, anonymous_users: true } });
   if (path.endsWith('/auth/v1/signup')) {
     me.user_metadata = request.postDataJSON().data;
     const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -305,6 +306,8 @@ try {
     await button('הצטרפות או טיול חדש').click();
     await page.getByLabel('השם שלכם').fill('אלכס');
     await page.getByRole('radio', { name: 'צבע 3' }).click();
+    await button('כניסה עם Google').waitFor();
+    assert.equal(await button('כניסה עם Facebook').count(), 0, 'Facebook is off, so it has no button');
     await shot('9-login-1');
     await button('המשך').click();
     await page.getByLabel('קוד הטיול').fill('WRONG22222');
