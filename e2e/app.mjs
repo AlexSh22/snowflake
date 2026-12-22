@@ -208,6 +208,7 @@ try {
     await until('a missing name is explained', async () => (await text()).includes('כתבו שם'));
     await button('להמשיך בלי טיול משותף').click();
     await page.getByRole('tab', { name: 'מפה' }).waitFor();
+    await until('the answer is saved', async () => JSON.stringify((await saved()) ?? '').includes('welcomed'));
     await page.reload();
     await page.getByRole('tab', { name: 'מפה' }).waitFor();
     await page.waitForTimeout(600);

@@ -133,7 +133,7 @@ test('download turns to the second server', async () => {
 });
 test('download fails when both servers fail', async () => {
   const busy = () => new Response('', { status: 504 });
-  answer(busy, busy);
+  answer(busy, busy, busy, busy);
   await assert.rejects(download('x', base), /HTTP 504/);
 });
 test('search', async () => {

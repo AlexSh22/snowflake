@@ -13,15 +13,16 @@ export const unproject = (base: Place, x: number, y: number): Place => ({
 const LEVEL: Record<string, Level> = { novice: 'easy', easy: 'blue', intermediate: 'red', advanced: 'black', expert: 'black' };
 const LIFTS = 'cable_car|gondola|mixed_lift|chair_lift|drag_lift|t-bar|j-bar|platter|rope_tow|magic_carpet';
 
-export const query = (p: Place, metres = 8000) => {
+/** `small` leaves out restaurants, parking and the like, which busy servers can refuse. */
+export const query = (p: Place, metres = 8000, small = false) => {
   const near = `(around:${metres},${p.lat.toFixed(5)},${p.lng.toFixed(5)})`;
   return `[out:json][timeout:60];(
 way["piste:type"="downhill"]${near};
 way["aerialway"~"^(${LIFTS})$"]${near};
-way["railway"="funicular"]${near};
+way["railway"="funicular"]${near};${small ? '' : `
 nwr["tourism"="alpine_hut"]${near};
 nwr["amenity"~"^(restaurant|cafe|bar|toilets|parking|clinic|hospital)$"]["access"!="private"]${near};
-nwr["emergency"="ses_station"]${near};
+nwr["emergency"="ses_station"]${near};`}
 );out geom tags;`;
 };
 
@@ -128,12 +129,13 @@ export async function search(text: string): Promise<Found[]> {
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 export async function download(name: string, base: Place): Promise<SkiMap> {
   let error: unknown;
-  for (const url of SERVERS) {
+  for (const [i, url] of [...SERVERS, ...SERVERS].entries()) {
     try {
+      if (i === SERVERS.length) await new Promise((ok) => setTimeout(ok, 4000));
       const json = await get(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(query(base))}`,
+        body: `data=${encodeURIComponent(query(base, 8000, i >= SERVERS.length))}`,
       });
       // The server can answer 200 and still have run out of time; `remark` says so.
       if (json.remark && /error|timed out/i.test(json.remark)) throw new Error(json.remark);
