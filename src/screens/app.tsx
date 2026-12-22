@@ -6,6 +6,7 @@ import { legs } from '../analyse';
 import * as files from '../files';
 import type { Focus } from '../MapView';
 import * as recorder from '../recorder';
+import { newer } from '../maps';
 import * as store from '../store';
 import { graph, ideas, stopped, type Graph, type Ideas, type MaxLevel } from '../route';
 import type { Photo, Place, Point, SkiMap, Trip } from '../types';
@@ -40,6 +41,9 @@ export function ago(t: number) {
 }
 export const googleMaps = (p: Place) => `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
 
+/** A place by name, so that Google shows its photos, reviews and hours. */
+export const googlePlace = (p: Place & { name: string }) => (p.name ? `https://www.google.com/maps/search/${encodeURIComponent(p.name)}/@${p.lat.toFixed(6)},${p.lng.toFixed(6)},18z` : googleMaps(p));
+
 /** Everything recorded on one local day, across its recordings. Null when there is nothing to show. */
 export function daySum(trips: Trip[], day: string, map: SkiMap | null): Pick<DayCard, 'points' | 'legs' | 'km' | 'down' | 'runs'> | null {
   const tracks = trips.filter((t) => dayOf(t.start) === day).sort((a, b) => a.start - b.start).map((t) => store.points(t.id)).filter((p) => p.length > 1);
@@ -65,7 +69,11 @@ function useValue() {
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [broken, setBroken] = useState(false);
-  const [map, setMap] = useState<SkiMap | null>(() => store.skiMap());
+  const [map, setMap] = useState<SkiMap | null>(() => {
+    const m = store.skiMap(), fresh = newer(m);
+    if (fresh) store.saveSkiMap(fresh);
+    return fresh ?? m;
+  });
   const [routeTrip, setRouteTrip] = useState<number | null>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
   const [photo, openPhoto] = useState<OpenPhoto | null>(null);

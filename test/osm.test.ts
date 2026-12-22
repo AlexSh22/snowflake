@@ -148,3 +148,24 @@ test('search', async () => {
   assert.equal(new URL(calls[0].url).searchParams.get('q'), 'בנסקו & co');
   assert.ok(new Headers(calls[0].init.headers).get('user-agent')?.includes('Snowflake'));
 });
+test('details of a place', () => {
+  const run = way(1, { ...piste('easy') }, [0, 0], [0, 500]);
+  const spot = (tags: Record<string, string>) => parse({ elements: [run, { type: 'node', id: 2, ...at(5, 50), tags }] }, 'x', base, 1).spots[0];
+  assert.deepEqual({ ...spot({ amenity: 'restaurant', name: 'დრუნკ ჩერი', 'name:en': 'Drunk Cherry', cuisine: 'georgian', opening_hours: 'Mo-Su 10:00-22:00', website: 'www.a.ge', phone: '+995 1' }), lat: 0, lng: 0 },
+    { kind: 'food', name: 'Drunk Cherry', type: 'restaurant', local: 'დრუნკ ჩერი', cuisine: 'georgian', hours: 'Mo-Su 10:00-22:00', web: 'https://www.a.ge', phone: '+995 1', lat: 0, lng: 0 });
+  assert.equal(spot({ amenity: 'pub', name: 'P' }).type, 'bar');
+  assert.equal(spot({ amenity: 'cafe', website: 'javascript:alert(1)' }).web, undefined);
+});
+test('a Hebrew search also asks the Hebrew Wikipedia', async () => {
+  const seen: string[] = [];
+  globalThis.fetch = (async (url: any) => {
+    seen.push(new URL(String(url)).host);
+    return Response.json(String(url).includes('wikipedia')
+      ? { query: { pages: [{ title: 'בלי מקום', index: 1 }, { title: 'אינסברוק', index: 2, description: 'עיר באוסטריה', coordinates: [{ lat: 47.26, lon: 11.39 }] }] } }
+      : [{ name: 'Innsbruck', display_name: 'Innsbruck, Tirol, Austria', lat: '47.265', lon: '11.393' }]);
+  }) as typeof fetch;
+  assert.deepEqual(await search('אינסברוק'), [{ name: 'אינסברוק', detail: 'עיר באוסטריה', lat: 47.26, lng: 11.39 }]);
+  assert.equal(seen.length, 2);
+  await search('Innsbruck');
+  assert.equal(seen.length, 3);
+});

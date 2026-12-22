@@ -13,3 +13,13 @@ test('search', () => {
   assert.equal(findResorts('').length, RESORTS.length);
   assert.equal(new Set(RESORTS.map((r) => r.en)).size, RESORTS.length);
 });
+test('Hebrew spellings people really type', () => {
+  for (const [typed, en] of [['ישגל', 'Ischgl'], ['סולדן', 'Sölden'], ['זרמט', 'Zermatt'], ['וולטורנס', 'Val Thorens'], ['גודוורי', 'Gudauri'], ['סאלבאך', 'Saalbach'], ['סן אנטון', 'St. Anton'], ['ואל דיזר', "Val d'Isère"], ['לביניו', 'Livigno'], ['ischgel', 'Ischgl'], ['גודאורי ', 'Gudauri'], ['הר חרמון', 'Mount Hermon']])
+    assert.equal(findResorts(typed)[0]?.en, en, typed);
+});
+test('countries and areas', () => {
+  assert.ok(findResorts('אוסטריה').every((r) => r.country === 'אוסטריה') && findResorts('אוסטריה').length > 15);
+  assert.ok(findResorts('דולומיטים').some((r) => r.en === 'Alta Badia'));
+  assert.deepEqual(findResorts('תל אביב'), []);
+});
+test('no two resorts share a position, so each finds its own map', () => assert.equal(new Set(RESORTS.map((r) => `${r.lat},${r.lng}`)).size, RESORTS.length));

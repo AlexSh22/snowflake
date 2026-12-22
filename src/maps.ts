@@ -5,6 +5,12 @@ import type { Place, SkiMap } from './types';
 
 const SAVED = 'https://raw.githubusercontent.com/AlexSh22/snowflake/gh-pages/maps/';
 
+/** The copy inside the app, when the saved Gudauri map is older than it. */
+export const newer = (m: SkiMap | null) => {
+  const inside = gudauri as unknown as SkiMap;
+  return m && !m.v && inside.v && m.lat === inside.lat && m.lng === inside.lng ? inside : null;
+};
+
 /**
  * The map of a place. Gudauri is inside the app, so it opens without a network. Other major resorts
  * come from copies saved with the site, and anywhere else straight from OpenStreetMap's servers.

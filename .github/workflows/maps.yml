@@ -9,11 +9,12 @@ permissions:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
       - name: Fetch and commit
         run: |
           git config user.name 'github-actions[bot]'
@@ -21,3 +22,4 @@ jobs:
           npm run fetch-maps
         env:
           COMMIT_MAPS: '1'
+          MINUTES: '330'

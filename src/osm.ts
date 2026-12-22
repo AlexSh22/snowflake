@@ -1,4 +1,4 @@
-import type { Level, Place, SkiMap, Spot, Way } from './types.ts';
+import type { SpotInfo, Level, Place, SkiMap, Spot, Way } from './types.ts';
 
 /** Metres east and south of a base point. Exact enough across one ski area. */
 export const project = (base: Place, p: Place) => ({
@@ -21,7 +21,7 @@ way["piste:type"="downhill"]${near};
 way["aerialway"~"^(${LIFTS})$"]${near};
 way["railway"="funicular"]${near};${small ? '' : `
 nwr["tourism"="alpine_hut"]${near};
-nwr["amenity"~"^(restaurant|cafe|bar|toilets|parking|clinic|hospital)$"]["access"!="private"]${near};
+nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food|toilets|parking|clinic|hospital)$"]["access"!="private"]${near};
 nwr["emergency"="ses_station"]${near};`}
 );out geom tags;`;
 };
@@ -36,6 +36,24 @@ function away(p: XY, line: XY[]) {
     d = Math.min(d, Math.hypot(a.x + k * dx - p.x, a.y + k * dy - p.y));
   }
   return d;
+}
+
+/** Names in letters that a traveller can read come first; the name on the sign is kept beside it. */
+function details(t: Record<string, string>, kind: Spot['kind']): SpotInfo & { name: string } {
+  const sign = t.name || '', readable = !sign || /[A-Za-z\u05d0-\u05ea]/.test(sign);
+  const name = t['name:he'] || (readable ? sign : '') || t['name:en'] || t.int_name || sign;
+  const site = t.website || t['contact:website'] || t.url || '';
+  const type = t.tourism === 'alpine_hut' ? 'hut' : t.amenity === 'pub' ? 'bar' : t.amenity === 'fast_food' ? 'fast' : (t.amenity as SpotInfo['type']);
+  const info: SpotInfo = {
+    type: kind === 'food' ? type : undefined,
+    local: sign !== name ? sign : undefined,
+    cuisine: t.cuisine, hours: t.opening_hours, phone: t.phone || t['contact:phone'],
+    // Anyone can edit these, so only ordinary web addresses are kept.
+    web: /^https?:\/\/[^\s"'<>]+$/i.test(site) ? site : /^www\.[^\s"'<>]+$/i.test(site) ? `https://${site}` : undefined,
+    about: t['description:he'] || t['description:en'] || t.description,
+  };
+  const kept = Object.entries(info).filter(([, v]) => v).map(([k, v]) => [k, String(v).slice(0, 240)]);
+  return { name, ...Object.fromEntries(kept) };
 }
 
 const round = (n: number) => Math.round(n * 1e5) / 1e5;
@@ -54,7 +72,7 @@ export function parse(json: any, name: string, base: Place, saved: number): SkiM
       continue;
     }
     const kind: Spot['kind'] | null =
-      t.tourism === 'alpine_hut' || /^(restaurant|cafe|bar)$/.test(t.amenity) ? 'food'
+      t.tourism === 'alpine_hut' || /^(restaurant|cafe|bar|pub|fast_food)$/.test(t.amenity) ? 'food'
       : t.amenity === 'parking' ? 'parking'
       : t.amenity === 'toilets' ? 'toilets'
       : /^(clinic|hospital)$/.test(t.amenity) || t.emergency ? 'aid'
@@ -62,7 +80,7 @@ export function parse(json: any, name: string, base: Place, saved: number): SkiM
     const b = e.bounds;
     const lat = e.lat ?? (b && (b.minlat + b.maxlat) / 2);
     const lng = e.lon ?? (b && (b.minlon + b.maxlon) / 2);
-    if (kind && lat != null && lng != null) spots.push({ kind, name: label, lat: round(lat), lng: round(lng) });
+    if (kind && lat != null && lng != null) spots.push({ kind, ...details(t, kind), lat: round(lat), lng: round(lng) });
   }
   // Towns have hundreds of car parks and cafes; keep those that a skier can reach.
   const lines = ways.map((w) => w.line.map(([lat, lng]) => project(base, { lat, lng })));
@@ -118,7 +136,23 @@ async function get(url: string, init: RequestInit = {}, seconds = 75) {
 }
 
 export type Found = Place & { name: string; detail: string };
+/** Places anywhere in the world. Hebrew names are often missing from OpenStreetMap, so for them the Hebrew Wikipedia is asked too. */
 export async function search(text: string): Promise<Found[]> {
+  const hebrew = /[\u05d0-\u05ea]/.test(text);
+  const [a, b] = await Promise.allSettled([places(text), hebrew ? articles(text) : Promise.resolve([])]);
+  if (a.status === 'rejected' && (b.status === 'rejected' || !b.value.length)) throw a.reason;
+  const out: Found[] = [];
+  for (const f of [...(b.status === 'fulfilled' ? b.value : []), ...(a.status === 'fulfilled' ? a.value : [])])
+    if (!out.some((o) => Math.hypot(o.lat - f.lat, o.lng - f.lng) < 0.03)) out.push(f);
+  return out.slice(0, 8);
+}
+/** Its search copes with spelling, and `description` says what and where the place is. */
+async function articles(text: string): Promise<Found[]> {
+  const j = await get(`https://he.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrlimit=8&gsrsearch=${encodeURIComponent(text)}&prop=coordinates%7Cdescription&colimit=8`, {}, 15);
+  return ((j.query?.pages ?? []) as any[]).filter((p) => p.coordinates?.length).sort((x, y) => x.index - y.index).slice(0, 4)
+    .map((p) => ({ name: String(p.title), detail: String(p.description ?? 'מוויקיפדיה'), lat: Number(p.coordinates[0].lat), lng: Number(p.coordinates[0].lon) }));
+}
+async function places(text: string): Promise<Found[]> {
   const list = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=he,en&q=${encodeURIComponent(text)}`, {}, 20);
   return list.map((r: any) => {
     const [first, ...rest] = String(r.display_name).split(',');
@@ -139,7 +173,8 @@ export async function download(name: string, base: Place): Promise<SkiMap> {
       });
       // The server can answer 200 and still have run out of time; `remark` says so.
       if (json.remark && /error|timed out/i.test(json.remark)) throw new Error(json.remark);
-      return parse(json, name, base, Date.now());
+      const map = parse(json, name, base, Date.now());
+      return i < SERVERS.length ? { ...map, v: 2 } : map;
     } catch (e) {
       error = e;
     }

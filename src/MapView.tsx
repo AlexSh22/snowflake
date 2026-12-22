@@ -3,7 +3,7 @@ import { Image, Linking, PanResponder, Pressable, StyleSheet, Text, View, type G
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import { project, unproject } from './osm';
 import { reliefBox } from './relief';
-import type { Level, PinKind, Place, Point, SkiMap } from './types';
+import type { Level, PinKind, Place, Point, SkiMap, Spot } from './types';
 import { useSweep } from './motion';
 import { avatarColor, C, Icon, ICON, web, type IconName } from './ui';
 
@@ -24,6 +24,8 @@ const MOUNTAINS = require('../assets/relief-gudauri.jpg');
 const LAID = 1231;
 const MAX = 3;
 const NAMES_FROM = 0.07;
+const SPOTS_FROM = 0.12;
+const SPOT_COLOR: Record<Spot['kind'], string> = { food: '#A34A00', parking: '#334155', toilets: '#5B6675', aid: '#C81B2A' };
 
 /** Drops points that lie within `tolerance` metres of the simplified line. */
 function simplify(p: XY[], tolerance: number): XY[] {
@@ -169,10 +171,10 @@ const Names = memo(function Names({ built, s, step, near }: { built: Built; s: n
   const text = { fontSize: 14, fontWeight: '700' as const, textAnchor: 'middle' as const, ...(web && { fontFamily: 'system-ui, sans-serif' }) };
   return (
     <>
-      {s >= 0.12 && built.spots.filter(inside).map((p, i) => (
+      {s >= SPOTS_FROM && built.spots.filter(inside).map((p, i) => (
         <G key={i} transform={`translate(${p.x * s} ${p.y * s})`}>
-          <Circle r={9} fill="#fff" stroke="#5B6675" strokeWidth={1} />
-          <G transform="translate(-6 -6) scale(0.5)"><Path d={ICON[p.kind]} fill="none" stroke="#3B4655" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></G>
+          <Circle r={11.5} fill="#fff" stroke={SPOT_COLOR[p.kind]} strokeWidth={1.5} />
+          <G transform="translate(-7.2 -7.2) scale(0.6)"><Path d={ICON[p.kind === 'food' ? (p.type === 'bar' ? 'bar' : p.type === 'cafe' ? 'food' : 'eat') : p.kind]} fill="none" stroke={SPOT_COLOR[p.kind]} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" /></G>
         </G>
       ))}
       {chosen.filter(inside).map((l) => (
@@ -204,10 +206,10 @@ type Props = {
   map: SkiMap | null; marks: Mark[]; route: Point[]; way: Place[]; closed: string[]; me: Point | null; focus: Focus | null;
   /** For the replay: the marks don't react, and there are no tools over the map. */
   still?: boolean;
-  placing: boolean; onTap: (p: Place) => void; onMark: (id: string) => void;
+  placing: boolean; onTap: (p: Place) => void; onMark: (id: string) => void; onSpot?: (s: Spot) => void;
 };
 /** Draws the saved map with no network. Give it a new `key` when the ski map changes. */
-export function MapView({ map, marks, route, way, closed, me, focus, placing, still, onTap, onMark }: Props) {
+export function MapView({ map, marks, route, way, closed, me, focus, placing, still, onTap, onMark, onSpot }: Props) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [camera, setCamera] = useState<Camera | null>(null);
   const [base, setBase] = useState<Place | null>(map);
@@ -271,8 +273,19 @@ export function MapView({ map, marks, route, way, closed, me, focus, placing, st
   const host = useRef<HostInstance>(null);
   const origin = useRef({ x: 0, y: 0 });
   const measure = () => host.current?.measure((_x, _y, _w, _h, x, y) => { origin.current = { x: x ?? 0, y: y ?? 0 }; });
-  const latest = useRef({ onTap, base, zoom, move, measure });
-  latest.current = { onTap, base, zoom, move, measure };
+  /** The restaurant, car park or other small icon under a finger, if they are shown at this zoom. */
+  const spotAt = (x: number, y: number) => {
+    const c = live.current;
+    if (!c || c.s < SPOTS_FROM || placing || still) return null;
+    let best: Spot | null = null, d = 26;
+    for (const p of built.spots) {
+      const m = Math.hypot(p.x * c.s + c.x - x, p.y * c.s + c.y - y);
+      if (m < d) { d = m; best = p; }
+    }
+    return best;
+  };
+  const latest = useRef({ onTap, onSpot, spotAt, base, zoom, move, measure });
+  latest.current = { onTap, onSpot, spotAt, base, zoom, move, measure };
 
   const pan = useMemo(() => {
     let from: Camera | null = null, count = 0, start = { x: 0, y: 0, d: 0 }, moved = false, down = { x: 0, y: 0 };
@@ -310,7 +323,10 @@ export function MapView({ map, marks, route, way, closed, me, focus, placing, st
       },
       onPanResponderRelease: () => {
         const c = live.current, b = latest.current.base;
-        if (!moved && c && b) latest.current.onTap(unproject(b, (down.x - c.x) / c.s, (down.y - c.y) / c.s));
+        if (moved || !c || !b) return;
+        const spot = latest.current.onSpot && latest.current.spotAt(down.x, down.y);
+        if (spot) latest.current.onSpot!(spot);
+        else latest.current.onTap(unproject(b, (down.x - c.x) / c.s, (down.y - c.y) / c.s));
       },
     });
   }, []);

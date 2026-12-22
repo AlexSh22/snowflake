@@ -22,6 +22,7 @@ await part('search', async () => {
   const found = await search(resort.en);
   for (const f of found) console.log(`search: ${f.name} (${f.detail}), ${(metres(f, resort) / 1000).toFixed(1)} km from the position in the list`);
   if (!found.length) throw new Error('nothing found');
+  for (const text of ['סן מרטן דה בלוויל', 'ולדיזוטו', 'אתר סקי שימבולק', 'אינסברוק']) console.log(`search ${text}:`, (await search(text)).map((f) => `${f.name} (${f.detail}) ${f.lat.toFixed(2)},${f.lng.toFixed(2)}`));
 });
 await part('weather', async () => console.log('weather:', await weather(resort)));
 await part('map', async () => {

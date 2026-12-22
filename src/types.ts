@@ -8,5 +8,7 @@ export type Pin = Place & { id: number; t: number; kind: PinKind; note: string }
 export type Level = 'easy' | 'blue' | 'red' | 'black' | 'other';
 /** One run or lift. `line` holds [lat, lng] pairs. */
 export type Way = { name: string; level: Level | 'lift'; area: boolean; line: [number, number][] };
-export type Spot = Place & { name: string; kind: 'food' | 'parking' | 'toilets' | 'aid' };
-export type SkiMap = Place & { name: string; saved: number; ways: Way[]; spots: Spot[] };
+export type SpotInfo = { /** What kind of place exactly, when there are several. */ type?: 'restaurant' | 'cafe' | 'bar' | 'hut' | 'fast'; /** The name on the sign, when `name` is a translation. */ local?: string; cuisine?: string; hours?: string; phone?: string; web?: string; about?: string };
+export type Spot = Place & SpotInfo & { name: string; kind: 'food' | 'parking' | 'toilets' | 'aid' };
+/** `v` 2 has details of the places; maps without it are older. */
+export type SkiMap = Place & { v?: 2; name: string; saved: number; ways: Way[]; spots: Spot[] };

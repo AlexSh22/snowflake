@@ -10,10 +10,11 @@ import * as recorder from '../recorder';
 import { findResorts, resortsNear, type Resort } from '../resorts';
 import * as store from '../store';
 import { metres } from '../track';
-import type { Pin, PinKind, Place, Point } from '../types';
+import type { Pin, PinKind, Place, Point, Spot } from '../types';
 import { ask, Button, C, Chip, Icon, Item, Sheet, Toggle, u, when } from '../ui';
-import { ago, failed, googleMaps, problem, useApp } from './app';
+import { ago, failed, googleMaps, googlePlace, problem, useApp } from './app';
 import { RoutePanel } from './RoutePanel';
+import { about, SpotSheet } from './SpotSheet';
 import { StopCard } from './StopCard';
 import { useFriends } from './trip-cloud';
 
@@ -67,7 +68,7 @@ function SkiMapSheet({ open, start, onClose }: { open: boolean; start: Site | nu
     if (!p) return 'לא התקבל מיקום. בדקו שהמיקום פועל ומאושר, או בחרו מהרשימה.';
     setHere({ p, near: resortsNear(p).slice(0, 3).map((x) => x.resort) });
   });
-  const listed = findResorts(text);
+  const listed = findResorts(text), countries = [...new Set(listed.map((r) => r.country))];
   return (
     <Sheet open={open} onClose={onClose} footer={<Button label="סגירה" onPress={onClose} />}>
       <Text style={u.title}>בחירת אתר סקי</Text>
@@ -77,7 +78,7 @@ function SkiMapSheet({ open, start, onClose }: { open: boolean; start: Site | nu
         <>
           <Text style={u.text}>המפה נשמרת במכשיר ועובדת גם בלי קליטה.</Text>
           {!!error && <Text accessibilityRole="alert" style={u.error}>{error}</Text>}
-          <TextInput accessibilityLabel="שם אתר הסקי" placeholder="שם האתר, בעברית או באנגלית" placeholderTextColor={C.soft} value={text} onChangeText={(t) => { setText(t); setFound(null); }} onSubmitEditing={search} returnKeyType="search" style={u.input} />
+          <TextInput accessibilityLabel="שם אתר הסקי" placeholder="שם האתר או המדינה" placeholderTextColor={C.soft} value={text} onChangeText={(t) => { setText(t); setFound(null); }} onSubmitEditing={search} returnKeyType="search" style={u.input} />
           <View style={u.row}>
             <View style={u.half}><Button label="חיפוש" kind="go" onPress={search} disabled={!text.trim()} /></View>
             <View style={u.half}><Button label="לפי המיקום שלי" onPress={locate} /></View>
@@ -98,8 +99,18 @@ function SkiMapSheet({ open, start, onClose }: { open: boolean; start: Site | nu
           )}
           {listed.length ? (
             <View>
-              <Text style={u.h2}>אתרים מוכרים</Text>
-              {listed.map((r) => <Item key={r.en} title={r.name} detail={`${r.en}, ${r.country}`} onPress={() => download(r)} />)}
+              {!text.trim() ? countries.map((c) => (
+                <View key={c}>
+                  <Text accessibilityRole="header" style={u.h2}>{c}</Text>
+                  {listed.filter((r) => r.country === c).map((r) => <Item key={r.en} title={r.name} detail={r.en} onPress={() => download(r)} />)}
+                </View>
+              )) : (
+                <>
+                  <Text style={u.h2}>אתרים מתאימים</Text>
+                  {listed.map((r) => <Item key={r.en} title={r.name} detail={`${r.en}, ${r.country}`} onPress={() => download(r)} />)}
+                  {!found && <Text style={u.text}>לא מה שחיפשתם? לחצו על "חיפוש" כדי לחפש בכל העולם.</Text>}
+                </>
+              )}
             </View>
           ) : !found && <Text style={u.text}>השם לא ברשימה. לחצו על "חיפוש" כדי לחפש בכל העולם.</Text>}
         </>
@@ -143,6 +154,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
   const [kind, setKind] = useState<PinKind>('meet');
   const [note, setNote] = useState('');
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [spot, setSpot] = useState<Spot | null>(null);
   const [following, setFollowing] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [me, setMe] = useState<Point | null>(null);
@@ -250,11 +262,13 @@ export function MapScreen({ visible }: { visible: boolean }) {
   const offer = near && near.en !== offered ? near : null;
   const answered = () => { setOffered(near!.en); store.saveSetting('offered', near!.en); };
   const away = target && position ? metres(position, target) : null;
-  const directions = async () => {
-    const to = { lat: target!.lat, lng: target!.lng };
+  const directions = () => {
     const label = member ? member.name : pin?.note || theirs?.note || kindName((pin ?? theirs)!.kind);
-    const t = member?.last?.t;
+    const to = { lat: target!.lat, lng: target!.lng };
     setOpened(null);
+    return leadTo(to, label, member?.last?.t);
+  };
+  const leadTo = async (to: Place, label: string, t?: number) => {
     setWaiting(true);
     const from = position ?? (await recorder.here().catch(() => null));
     setWaiting(false);
@@ -275,7 +289,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       </View>}
 
       <View style={s.map}>
-        <MapView key={map?.saved ?? 0} map={map} marks={marks} route={route} way={way} closed={app.closed} me={me} focus={focus} placing={placing || !!locating} onTap={onTap} onMark={onMark} />
+        <MapView key={map?.saved ?? 0} map={map} marks={marks} route={route} way={way} closed={app.closed} me={me} focus={focus} placing={placing || !!locating} onTap={onTap} onMark={onMark} onSpot={setSpot} />
         {!map && !marks.length && !route.length && !me && (
           <View style={s.empty}>
             <Icon name="map" size={56} color={C.soft} width={1.4} />
@@ -333,6 +347,10 @@ export function MapScreen({ visible }: { visible: boolean }) {
 
       <SkiMapSheet open={choosing} start={start} onClose={() => setChoosing(false)} />
       <LiftsSheet open={lifts} onClose={() => setLifts(false)} />
+
+      <SpotSheet spot={spot} from={position} onClose={() => setSpot(null)}
+        onRoute={map ? (p) => { setSpot(null); void leadTo({ lat: p.lat, lng: p.lng }, p.name || about(p)); } : undefined}
+        onShare={(p) => { setSpot(null); app.setSharing({ type: 'text', title: 'שליחת המקום', text: `${[p.name, about(p)].filter(Boolean).join(', ')}\n${googlePlace(p)}` }); }} />
 
       <Sheet open={!!draft} onClose={() => setDraft(null)}>
         <Text style={u.title}>נקודה חדשה</Text>
