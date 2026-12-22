@@ -103,7 +103,9 @@ function useValue() {
     get();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = cloud.watch(groupId, () => { clearTimeout(timer); timer = setTimeout(get, 800); });
-    return () => { clearTimeout(timer); stop(); };
+    // Live updates can stop without a word on a weak mountain connection, so look once a minute as well.
+    const often = setInterval(() => { if (AppState.currentState === 'active') loadShared(groupId).catch((e) => setError(cloudMessage(e))); }, 60000);
+    return () => { clearTimeout(timer); clearInterval(often); stop(); };
   }, [userId, groupId, loadShared]);
 
   useEffect(() => {

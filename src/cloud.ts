@@ -239,6 +239,8 @@ export const cloud: Cloud = {
     const channel = db()
       .channel(`trip-${phone.uuid()}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'groups', filter: `id=eq.${group}` }, soon)
+      // After a quiet spell the database side starts later than the connection. Changes made in between are fetched here.
+      .on('system', {}, (m: { extension?: string; status?: string }) => { if (m.extension === 'postgres_changes' && m.status === 'ok') soon(); })
       .subscribe((status) => {
         if (status !== 'SUBSCRIBED') return;
         // Back after a lost connection: changes may have been missed.

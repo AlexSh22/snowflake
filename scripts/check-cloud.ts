@@ -42,15 +42,20 @@ try {
 
   let heard = () => {};
   const change = new Promise<void>((done) => { heard = done; });
+  // "Subscribed" only means the line is open. Changes flow once the database side reports in, up to a minute after a quiet spell.
+  const t0 = Date.now();
   await new Promise<void>((done, fail) => {
-    ben.channel('check').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'groups', filter: `id=eq.${trip!.id}` }, () => heard())
-      .subscribe((s, e) => { if (s === 'SUBSCRIBED') done(); else if (s !== 'CLOSED') fail(new Error(`${s} ${e?.message ?? ''}`)); });
+    setTimeout(() => fail(new Error('the database did not start sending changes within 60 s')), 60000);
+    ben.channel('check').on('system', {}, (m: any) => { if (m.extension === 'postgres_changes') { if (m.status === 'ok') done(); else console.log(`     ${m.message}`); } })
+     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'groups', filter: `id=eq.${trip!.id}` }, () => heard())
+      .subscribe((s, e) => { if (s !== 'SUBSCRIBED' && s !== 'CLOSED') fail(new Error(`${s} ${e?.message ?? ''}`)); });
   });
-  await new Promise((r) => setTimeout(r, 2000)); // The server needs a moment before the first change is sent.
+  console.log(`     live updates were ready after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  const sent = Date.now();
   ok(await ann.from('positions').upsert({ group_id: trip.id, t: Date.now(), lat: 42.48, lng: 44.48 }, { onConflict: 'group_id,user_id' }));
   await Promise.race([change, new Promise((_, no) => setTimeout(() => no(new Error('no live update within 15 s')), 15000))]);
   assert.equal(ok(await ben.from('positions').select('user_id')).length, 1);
-  say('a position arrives live');
+  say(`a position arrives live, after ${Date.now() - sent} ms`);
 
   // The smallest JPEG header is enough: the server checks the declared type, not the picture.
   const path = `${trip.id}/${annId}/${randomUUID()}`;
