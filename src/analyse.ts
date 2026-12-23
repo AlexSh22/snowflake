@@ -1,5 +1,5 @@
 import { nearest } from './osm.ts';
-import { metres } from './track.ts';
+import { metres, smooth } from './track.ts';
 import type { Point, SkiMap } from './types.ts';
 
 export type Leg = { kind: 'run' | 'lift'; from: number; to: number; metres: number; km: number; names: string[] };
@@ -11,7 +11,7 @@ const MIN = 40;
 
 /** Splits a recording into descents and climbs, naming the runs and lifts it passed along. */
 export function legs(points: Point[], map: SkiMap | null): Leg[] {
-  const p = points.filter((x): x is Point & { alt: number } => x.alt != null && (x.acc == null || x.acc <= 40));
+  const p = smooth(points.filter((x) => x.alt != null && (x.acc == null || x.acc <= 40))) as (Point & { alt: number })[];
   if (p.length < 2) return [];
   const turns = [0];
   let hi = 0, lo = 0, dir = 0;

@@ -32,3 +32,18 @@ test('gpx', () => {
   const x = gpx(run(2, () => ({})));
   assert.match(x, /<trkpt lat="46" lon="7"><ele>2000.0<\/ele><time>1970-01-01T00:00:03.000Z/);
 });
+
+test('GPS jumps do not add distance or speed', () => {
+  // Fifteen minutes of walking north at 4.3 km/h, a point every 6 s, with single leaps of 100 m.
+  const walk = Array.from({ length: 150 }, (_, i) => ({ t: i * 6000, lat: 42 + i * 7.2 / 111195, lng: 44, alt: 2000, acc: 10 }));
+  const jumpy = walk.map((p, i) => (i % 25 === 12 ? { ...p, lat: p.lat + 0.0009, lng: p.lng - 0.0009 } : p));
+  for (const list of [walk, jumpy]) {
+    const s = stats(list);
+    assert.ok(Math.abs(s.km - 1.07) < 0.06, String(s.km));
+    assert.ok(s.top > 3.5 && s.top < 7, String(s.top));
+  }
+});
+test('real skiing keeps its speed', () => {
+  const run = Array.from({ length: 40 }, (_, i) => ({ t: i * 3000, lat: 42 + i * 45 / 111195, lng: 44, alt: 3000 - i * 12, acc: 6 }));
+  assert.ok(Math.abs(stats(run).top - 54) < 1);
+});
