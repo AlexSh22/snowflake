@@ -1,0 +1,12 @@
+{
+  "name": "Snowflake",
+  "short_name": "Snowflake",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0A56C4",
+  "theme_color": "#0A56C4",
+  "icons": [{ "src": "icon.png", "sizes": "1024x1024", "type": "image/png" }]
+}
