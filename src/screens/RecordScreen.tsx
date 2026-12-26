@@ -8,7 +8,7 @@ import * as store from '../store';
 import { gpx, stats } from '../track';
 import { AltitudeChart, CountUp } from '../Charts';
 import { TrackLine } from '../TrackLine';
-import { ask, Button, C, Chip, u, web, when } from '../ui';
+import { Action, Actions, ask, Button, C, Chip, u, web, when } from '../ui';
 import { dayOf, daySum, problem, useApp } from './app';
 import { useFriends } from './trip-cloud';
 import { DayCard } from './DayCard';
@@ -115,17 +115,13 @@ export function RecordScreen() {
               {points.length < 2 ? (now ? 'ממתין ל-GPS. צאו למקום פתוח.' : 'לא נקלטו נקודות GPS בהקלטה הזאת.') : sum.gap > 60 ? (web ? 'היו הפסקות בהקלטה.' : 'היו הפסקות בהקלטה. בדקו את הגדרת הסוללה.') : 'ההקלטה רציפה.'}
               {last?.acc != null ? ` דיוק אחרון: ${Math.round(last.acc)} מ׳.` : ''}
             </Text>
-            <View style={u.row}>
-              <View style={u.half}><Button label="שיתוף היום" kind="go" onPress={shareDay} disabled={points.length < 2} /></View>
-              {!now && <View style={u.half}><Button label="היום מחדש" icon="play" onPress={() => setReplay(trip.id)} disabled={points.length < 2} /></View>}
-            </View>
-            <Button label="הצגה במפה" onPress={() => showOnMap(points, trip.id)} disabled={points.length < 2} />
-            {!now && (
-              <View style={u.row}>
-                <View style={u.half}><Button label="שיתוף GPX" onPress={share} disabled={busy || points.length < 2} /></View>
-                <View style={u.half}><Button label="מחיקה" onPress={remove} disabled={busy} /></View>
-              </View>
-            )}
+            <Actions>
+              <Action icon="share" label="שיתוף היום" onPress={shareDay} disabled={points.length < 2} />
+              {!now && <Action icon="play" label="שידור חוזר" onPress={() => setReplay(trip.id)} disabled={points.length < 2} />}
+              <Action icon="pin" label="הצגה במפה" word="במפה" onPress={() => showOnMap(points, trip.id)} disabled={points.length < 2} />
+              {!now && <Action icon="file" label="קובץ GPX" onPress={share} disabled={busy || points.length < 2} />}
+              {!now && <Action icon="trash" label="מחיקה" color={C.red} back="#FBE3E5" onPress={remove} disabled={busy} />}
+            </Actions>
           </View>
 
           {!now && <DayCard day={dayOf(trip.start)} />}

@@ -97,8 +97,12 @@ export function PhotosScreen() {
   });
   return (
     <ScrollView contentContainerStyle={u.page}>
-      <Button label="צילום עם מיקום" kind={album && group ? 'plain' : 'go'} onPress={camera} disabled={busy} />
-      <Button label={step || 'הוספה מהגלריה'} icon="image" onPress={fromGallery} busy={!!step} disabled={busy} />
+      {step ? <Button label={step} onPress={fromGallery} busy /> : (
+        <View style={u.row}>
+          <View style={u.half}><Button label="צילום" kind={album && group ? 'plain' : 'go'} onPress={camera} disabled={busy} /></View>
+          <View style={u.half}><Button label="מהגלריה" icon="image" onPress={fromGallery} disabled={busy} /></View>
+        </View>
+      )}
       <Uploads />
       <DayCard />
       {group && (

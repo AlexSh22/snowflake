@@ -8,11 +8,13 @@ import { getMap } from '../maps';
 import * as osm from '../osm';
 import * as recorder from '../recorder';
 import { findResorts, resortsNear, type Resort } from '../resorts';
+import { Flake } from '../Scene';
 import * as store from '../store';
 import { metres } from '../track';
 import type { Pin, PinKind, Place, Point, Spot } from '../types';
-import { ask, Button, C, Chip, Icon, Item, Sheet, Toggle, u, when } from '../ui';
+import { Action, Actions, ask, Button, C, Chip, flash, Icon, IconButton, Item, type IconName, Sheet, Toggle, u, when } from '../ui';
 import { ago, failed, googleMaps, googlePlace, problem, useApp } from './app';
+import { Press } from '../motion';
 import { RoutePanel } from './RoutePanel';
 import { about, SpotSheet } from './SpotSheet';
 import { StopCard } from './StopCard';
@@ -70,18 +72,18 @@ function SkiMapSheet({ open, start, onClose }: { open: boolean; start: Site | nu
   });
   const listed = findResorts(text), countries = [...new Set(listed.map((r) => r.country))];
   return (
-    <Sheet open={open} onClose={onClose} footer={<Button label="סגירה" onPress={onClose} />}>
+    <Sheet open={open} onClose={onClose} middle>
       <Text style={u.title}>בחירת אתר סקי</Text>
       {state ? (
         <View style={s.busy}><ActivityIndicator color={C.blue} /><Text style={[u.text, { flex: 1 }]}>{state}</Text></View>
       ) : (
         <>
-          <Text style={u.text}>המפה נשמרת במכשיר ועובדת גם בלי קליטה.</Text>
+          <Text style={u.text}>{`המפה נשמרת במכשיר ועובדת גם בלי קליטה.${map ? ` עכשיו: ${map.name}, מ-${when(map.saved).split(',')[0]}.` : ''}`}</Text>
           {!!error && <Text accessibilityRole="alert" style={u.error}>{error}</Text>}
           <TextInput accessibilityLabel="שם אתר הסקי" placeholder="שם האתר או המדינה" placeholderTextColor={C.soft} value={text} onChangeText={(t) => { setText(t); setFound(null); }} onSubmitEditing={search} returnKeyType="search" style={u.input} />
           <View style={u.row}>
             <View style={u.half}><Button label="חיפוש" kind="go" onPress={search} disabled={!text.trim()} /></View>
-            <View style={u.half}><Button label="לפי המיקום שלי" onPress={locate} /></View>
+            <View style={u.half}><Button label="לפי מיקום" onPress={locate} /></View>
           </View>
           {here && (
             <View style={u.card}>
@@ -124,7 +126,7 @@ function LiftsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const names = useMemo(() => [...new Set((map?.ways ?? []).filter((w) => w.level === 'lift' && w.name).map((w) => w.name))].sort((a, b) => a.localeCompare(b)), [map]);
   const status = map && resortsNear(map, 12)[0]?.resort.status;
   return (
-    <Sheet open={open} onClose={onClose} footer={<Button label="סגירה" onPress={onClose} />}>
+    <Sheet open={open} onClose={onClose}>
       <Text style={u.title}>רכבלים סגורים</Text>
       <Text style={u.text}>אלה סימונים שלכם, לא מידע חי מהאתר. סמנו רכבל סגור, וחישוב המסלולים ידלג עליו. הסימונים נמחקים למחרת.</Text>
       {status && <Button label="מצב הרכבלים באתר הרשמי" onPress={() => void Linking.openURL(status)} />}
@@ -141,6 +143,17 @@ function LiftsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       </View>
       {!names.length && <Text style={u.text}>אין במפה רכבלים עם שם.</Text>}
     </Sheet>
+  );
+}
+
+/** A round button on the map, large enough for a glove, with its word inside. */
+function Round({ icon, label, word, onPress, main, alert, busy, disabled }: { icon: IconName; label: string; word: string; onPress: () => void; main?: boolean; alert?: boolean; busy?: boolean; disabled?: boolean }) {
+  const color = main || alert ? '#fff' : C.ink;
+  return (
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: !!busy, disabled: !!disabled }} disabled={busy || disabled} onPress={onPress} style={[s.roundOne, main && { backgroundColor: C.blue }, alert && { backgroundColor: C.red }]}>
+      {busy ? <Flake size={26} color={color} turning /> : <Icon name={icon} size={26} color={color} width={2.2} />}
+      <Text numberOfLines={1} style={[s.roundWord, { color }]}>{word}</Text>
+    </Press>
   );
 }
 
@@ -217,7 +230,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
   };
   const { locating, setLocating, refresh } = app;
   const onTap = useCallback((p: Place) => {
-    if (locating) { store.placePhoto(locating.id, { ...p, alt: null }); setLocating(null); refresh(); return; }
+    if (locating) { store.placePhoto(locating.id, { ...p, alt: null }); setLocating(null); refresh(); flash('המקום נשמר'); return; }
     if (placing) { setPlacing(false); setDraft(p); }
   }, [placing, locating, setLocating, refresh]);
   const startPlacing = () => {
@@ -230,6 +243,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
     try { store.addPin({ ...draft!, t: Date.now(), kind, note: note.trim() }); } catch (e) { setDraft(null); return failed('הנקודה לא נשמרה')(e); }
     setDraft(null);
     app.refresh();
+    flash('הנקודה על המפה');
   };
 
   const target = opened && ('pin' in opened ? opened.pin : 'shared' in opened ? opened.shared : opened.member.last);
@@ -249,7 +263,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
     const group = friends.group!;
     const { id: _, ...rest } = pin!;
     setOpened(null);
-    if (await friends.act('שיתוף הנקודה נכשל', () => cloud.sharePin(group.id, rest))) ask('הנקודה שותפה', `חברי הקבוצה ${group.name} רואים אותה במפה.`);
+    if (await friends.act('שיתוף הנקודה נכשל', () => cloud.sharePin(group.id, rest))) flash('הנקודה אצל כל החבורה');
   };
 
   const count = useMemo(() => {
@@ -281,10 +295,10 @@ export function MapScreen({ visible }: { visible: boolean }) {
       {!app.goal && <View style={s.top}>
         <View style={s.info}>
           <Text numberOfLines={1} style={s.name}>{map ? map.name : 'עוד לא נבחרה מפה'}</Text>
-          {map && <Text style={s.small}>{`${count.runs} מסלולים, ${count.lifts} רכבלים. הורדה ב-${when(map.saved)}`}</Text>}
+          {map && <Text style={s.small}>{`${count.runs} מסלולים, ${count.lifts} רכבלים`}</Text>}
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="בחירת אתר סקי" onPress={() => { setStart(null); setChoosing(true); }} style={({ pressed }) => [s.choose, !map && s.chooseFirst, pressed && { opacity: 0.6 }]}>
-          <Text style={[s.chooseText, !map && { color: '#fff' }]}>בחירת אתר סקי</Text>
+          <Text style={[s.chooseText, !map && { color: '#fff' }]}>{map ? 'אתר אחר' : 'בחירת אתר סקי'}</Text>
         </Pressable>
       </View>}
 
@@ -296,11 +310,11 @@ export function MapScreen({ visible }: { visible: boolean }) {
             <Text style={[u.text, { textAlign: 'center' }]}>הורידו מפת מסלולים ורכבלים לפני היציאה להר. אחר כך היא עובדת גם בלי קליטה.</Text>
           </View>
         )}
-        {count.lifts > 0 && (
-          <Pressable accessibilityRole="button" onPress={() => setLifts(true)} style={({ pressed }) => [s.closed, pressed && { opacity: 0.6 }]}>
-            <Text style={[s.closedText, app.closed.length > 0 && { color: C.red }]}>{`רכבלים סגורים${app.closed.length ? `: ${app.closed.length}` : ''}`}</Text>
-          </Pressable>
-        )}
+        <View style={s.round}>
+          <Round icon="here" label="איפה אני" word="איפה אני" main onPress={whereAmI} busy={waiting} />
+          {!app.goal && <Round icon="pin" label="נקודה חדשה" word="נקודה" onPress={startPlacing} disabled={placing} />}
+          {count.lifts > 0 && <Round icon="lift" label={`רכבלים סגורים${app.closed.length ? `: ${app.closed.length}` : ''}`} word={app.closed.length ? `${app.closed.length} סגורים` : 'רכבלים'} alert={app.closed.length > 0} onPress={() => setLifts(true)} />}
+        </View>
         {(placing || locating || (trip && !app.goal) || far > 20000 || offer || app.stop) && (
           <View style={s.notes}>
             {locating && (
@@ -335,14 +349,13 @@ export function MapScreen({ visible }: { visible: boolean }) {
       </View>
 
       <View style={s.bottom}>
-        {app.goal && <RoutePanel onWay={setWay} />}
-        <Text style={s.safety}>המפה אינה מיועדת לבטיחות או לניווט מחוץ למסלולים.</Text>
-        <View style={u.row}>
-          <View style={u.half}><Button label="איפה אני" kind="go" onPress={whereAmI} busy={waiting} /></View>
-          <View style={u.half}>
-            {app.goal ? <Button label="ניקוי מסלול" onPress={() => app.setGoal(null)} /> : <Button label="נקודה חדשה" onPress={startPlacing} disabled={placing} />}
+        {app.goal && (
+          <View>
+            <RoutePanel onWay={setWay} />
+            <View style={s.clear}><IconButton name="close" label="ניקוי מסלול" onPress={() => app.setGoal(null)} back={C.tint} size={44} /></View>
           </View>
-        </View>
+        )}
+        <Text style={s.safety}>המפה אינה מיועדת לבטיחות או לניווט מחוץ למסלולים.</Text>
       </View>
 
       <SkiMapSheet open={choosing} start={start} onClose={() => setChoosing(false)} />
@@ -352,14 +365,11 @@ export function MapScreen({ visible }: { visible: boolean }) {
         onRoute={map ? (p) => { setSpot(null); void leadTo({ lat: p.lat, lng: p.lng }, p.name || about(p)); } : undefined}
         onShare={(p) => { setSpot(null); app.setSharing({ type: 'text', title: 'שליחת המקום', text: `${[p.name, about(p)].filter(Boolean).join(', ')}\n${googlePlace(p)}` }); }} />
 
-      <Sheet open={!!draft} onClose={() => setDraft(null)}>
+      <Sheet open={!!draft} onClose={() => setDraft(null)} middle>
         <Text style={u.title}>נקודה חדשה</Text>
         <View style={u.chips}>{KINDS.map(([id, name]) => <Chip key={id} label={name} on={kind === id} onPress={() => setKind(id)} />)}</View>
         <TextInput accessibilityLabel="הערה" placeholder="הערה, למשל שעת מפגש" placeholderTextColor={C.soft} value={note} onChangeText={setNote} maxLength={200} onSubmitEditing={savePin} style={u.input} />
-        <View style={u.row}>
-          <View style={u.half}><Button label="שמירה" kind="go" onPress={savePin} /></View>
-          <View style={u.half}><Button label="ביטול" onPress={() => setDraft(null)} /></View>
-        </View>
+        <Button label="שמירה" kind="go" onPress={savePin} />
       </Sheet>
 
       <Sheet open={!!opened} onClose={() => setOpened(null)}>
@@ -373,14 +383,13 @@ export function MapScreen({ visible }: { visible: boolean }) {
             {away == null ? 'לחצו על "איפה אני" במפה כדי לראות מרחק וכיוון.' : `${distance(away)} מכם${away > 20 ? `, לכיוון ${compass(bearing(position!, target!))}` : ''}, בקו ישר`}
           </Text>
         </View>
-        {target && map && <Button label="מסלול לשם" kind="go" onPress={() => void directions()} />}
-        {target && <Button label="גוגל מפות" onPress={() => void Linking.openURL(googleMaps(target))} />}
-        {target && !member && <Button label="שליחת הנקודה" onPress={() => { const what = pin ?? theirs!; setOpened(null); app.setSharing({ type: 'text', title: 'שליחת הנקודה', text: [`${kindName(what.kind)}${what.note ? `: ${what.note}` : ''}`, googleMaps(target)].join('\n') }); }} />}
-        {pin && friends.group && <Button label={already ? 'הנקודה כבר בקבוצה' : `שיתוף עם הקבוצה ${friends.group.name}`} onPress={() => void sharePin()} disabled={already} />}
-        <View style={u.row}>
-          {(pin || theirs?.mine) && <View style={u.half}><Button label={pin ? 'מחיקה' : 'הסרה מהקבוצה'} kind="stop" onPress={removePin} /></View>}
-          <View style={u.half}><Button label="סגירה" onPress={() => setOpened(null)} /></View>
-        </View>
+        {target && map && <Button label="קחו אותי לשם" kind="go" onPress={() => void directions()} />}
+        <Actions>
+          {target && <Action icon="map" label="פתיחה ב-Google Maps" word="Google Maps" onPress={() => void Linking.openURL(googleMaps(target))} />}
+          {target && !member && <Action icon="share" label="שליחה לחבר" onPress={() => { const what = pin ?? theirs!; setOpened(null); app.setSharing({ type: 'text', title: 'שליחת הנקודה', text: [`${kindName(what.kind)}${what.note ? `: ${what.note}` : ''}`, googleMaps(target)].join('\n') }); }} />}
+          {pin && friends.group && <Action icon={already ? 'check' : 'friends'} label={already ? 'הנקודה כבר בקבוצה' : `שיתוף עם הקבוצה ${friends.group.name}`} word={already ? 'בקבוצה' : 'לקבוצה'} onPress={() => void sharePin()} disabled={already} />}
+          {(pin || theirs?.mine) && <Action icon="trash" label={pin ? 'מחיקה' : 'הסרה מהקבוצה'} word={pin ? 'מחיקה' : 'הסרה'} color={C.red} back="#FBE3E5" onPress={removePin} />}
+        </Actions>
       </Sheet>
     </View>
   );
@@ -403,11 +412,13 @@ const s = StyleSheet.create({
   bannerText: { flex: 1, fontSize: 16, fontWeight: '600', color: '#fff', paddingVertical: 8 },
   bannerButton: { minHeight: 48, minWidth: 60, alignItems: 'center', justifyContent: 'center' },
   bannerAction: { fontSize: 16, fontWeight: '700', color: '#fff', textDecorationLine: 'underline' },
-  closed: { position: 'absolute', right: 10, top: 10, minHeight: 48, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 14, backgroundColor: '#fff', boxShadow: '0 1px 5px #0004' },
-  closedText: { fontSize: 15, fontWeight: '700', color: C.ink },
+  round: { position: 'absolute', right: 10, top: 10, gap: 10, pointerEvents: 'box-none' },
+  roundOne: { width: 68, height: 68, borderRadius: 34, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', gap: 1, boxShadow: '0 1px 6px #0005' },
+  roundWord: { fontSize: 12.5, fontWeight: '700' },
+  clear: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'flex-end', pointerEvents: 'box-none' },
   lift: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, borderBottomWidth: 1, borderColor: C.line, paddingHorizontal: 6 },
   liftName: { flex: 1, alignItems: 'flex-start' },
-  bottom: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, gap: 6, borderTopWidth: 1, borderColor: C.line },
+  bottom: { paddingHorizontal: 12, paddingVertical: 6, gap: 6, borderTopWidth: 1, borderColor: C.line },
   safety: { fontSize: 14, color: C.soft, textAlign: 'center' },
   busy: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   note: { fontSize: 18, lineHeight: 25, color: C.ink },

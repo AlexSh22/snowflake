@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native
 import { dayCard, photoCard, type DayCard, type Picture } from '../card';
 import { done } from '../haptics';
 import { cardImage, PictureView, type PictureHandle } from '../picture';
-import { Button, C, Sheet, Toggle, u } from '../ui';
+import { Action, Actions, Button, C, Sheet, Toggle, u } from '../ui';
 import { shareMessage } from './share';
 import { direct, pictureAnywhere, pictureTo, textTo, type Target } from './share-to';
 import { useApp } from './app';
@@ -69,11 +69,7 @@ export function ShareSheet() {
       setNote('השיתוף לא הצליח. נסו שוב, או בחרו "אפליקציה אחרת".');
     } finally { setBusy(''); }
   };
-  const app = (t: Target) => (
-    <View key={t} style={u.half}>
-      <Button label={NAME[t]} icon={t === 'whatsapp' ? 'chat' : t === 'instagram' ? 'photo' : 'friends'} kind="go" color={COLOR[t]} onPress={() => void send(t)} busy={busy === t} disabled={!ready || !!busy} />
-    </View>
-  );
+  const app = (t: Target) => <Action key={t} icon={t === 'whatsapp' ? 'chat' : t === 'instagram' ? 'photo' : 'friends'} label={NAME[t]} color="#fff" back={COLOR[t]} onPress={() => void send(t)} busy={busy === t} disabled={!ready || !!busy} />;
   const room = Math.min(width - 68, 300);
   return (
     <Sheet open onClose={close}>
@@ -86,12 +82,13 @@ export function ShareSheet() {
       )}
       {!ready && <Text style={u.text}>מכין את התמונה...</Text>}
       {!!note && <Text accessibilityRole="alert" style={u.error}>{note}</Text>}
-      {sharing.type === 'text'
-        ? app('whatsapp')
-        : direct && <View style={{ gap: 10 }}><View style={u.row}>{app('whatsapp')}{app('instagram')}</View><View style={u.row}>{app('facebook')}</View></View>}
-      <Button label={sharing.type !== 'text' && !direct ? 'שיתוף או שמירה' : 'אפליקציה אחרת'} icon="share" kind={sharing.type !== 'text' && !direct ? 'go' : 'plain'} onPress={() => void send('more')} busy={busy === 'more'} disabled={!ready || !!busy} />
+      {sharing.type !== 'text' && !direct ? <Button label="שיתוף או שמירה" icon="share" kind="go" onPress={() => void send('more')} busy={busy === 'more'} disabled={!ready || !!busy} /> : (
+        <Actions>
+          {app('whatsapp')}{sharing.type !== 'text' && app('instagram')}{sharing.type !== 'text' && app('facebook')}
+          <Action icon="share" label="אפליקציה אחרת" onPress={() => void send('more')} busy={busy === 'more'} disabled={!ready || !!busy} />
+        </Actions>
+      )}
       {sharing.type !== 'text' && direct && <Text style={u.text}>Instagram ו-Facebook לא מקבלות טקסט יחד עם תמונה, לכן הפרטים כתובים עליה.</Text>}
-      <Button label="סגירה" onPress={close} />
     </Sheet>
   );
 }

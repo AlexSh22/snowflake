@@ -36,7 +36,7 @@ export function RoutePanel({ onWay }: { onWay: (line: Place[]) => void }) {
   const found = result && typeof result !== 'string' ? result : null;
   return (
     <View style={s.panel}>
-      <Text numberOfLines={2} style={u.h2}>{`אל ${goal.label}${found ? `: כ-${mins(found.minutes)}` : ''}`}</Text>
+      <View style={s.head}><Text numberOfLines={2} style={[u.h2, { flex: 1 }]}>{`אל ${goal.label}${found ? `: כ-${mins(found.minutes)}` : ''}`}</Text><View style={{ width: 48 }} /></View>
       <Text style={u.itemDetail}>{`${goal.t != null ? `לפי מיקום שנשלח ${ago(goal.t)}. ` : ''}הצבע הקשה ביותר:`}</Text>
       <View style={s.levels}>
         {LEVELS.map(([id, name]) => (
@@ -67,6 +67,8 @@ export function RoutePanel({ onWay }: { onWay: (line: Place[]) => void }) {
 }
 const s = StyleSheet.create({
   panel: { gap: 5 },
+  // The X of the map screen lies over the empty end of this row.
+  head: { flexDirection: 'row' },
   levels: { flexDirection: 'row', gap: 8 },
   level: { flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   levelText: { fontSize: 16, fontWeight: '700' },

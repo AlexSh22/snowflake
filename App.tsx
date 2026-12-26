@@ -19,7 +19,7 @@ import { PhotosScreen } from './src/screens/PhotosScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { FriendsProvider } from './src/screens/trip-cloud';
 import * as store from './src/store';
-import { ask, Button, C, Dialogs, Icon, IconButton, u, web, type IconName } from './src/ui';
+import { ask, Button, C, Dialogs, Flash, Icon, IconButton, u, web, type IconName } from './src/ui';
 
 if (web) {
   document.documentElement.dir = 'rtl';
@@ -142,6 +142,7 @@ export default function App() {
         <SafeAreaView edges={['bottom']} style={s.inner}><Start /></SafeAreaView>
       </SafeAreaView>
       <Dialogs />
+      <Flash />
     </SafeAreaProvider>
   );
 }

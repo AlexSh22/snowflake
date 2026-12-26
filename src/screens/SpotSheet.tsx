@@ -2,7 +2,7 @@ import { Linking, Text, View } from 'react-native';
 import { bearing, compass } from '../analyse';
 import { metres } from '../track';
 import type { Place, Spot } from '../types';
-import { Button, Icon, Sheet, u } from '../ui';
+import { Action, Actions, Button, Icon, Sheet, u } from '../ui';
 import { googlePlace } from './app';
 
 const TYPE = { restaurant: 'מסעדה', cafe: 'בית קפה', bar: 'בר', hut: 'בקתה בהר', fast: 'אוכל מהיר' };
@@ -29,7 +29,7 @@ export function SpotSheet({ spot: p, from, onClose, onRoute, onShare }: Props) {
   const open = (url: string) => void Linking.openURL(url).catch((e) => console.warn('open:', e));
   const far = from && metres(from, p), phone = p.phone?.split(/[;,]/)[0].replace(/[^\d+]/g, '');
   return (
-    <Sheet open onClose={onClose} footer={<Button label="סגירה" onPress={onClose} />}>
+    <Sheet open onClose={onClose}>
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
         <Icon name={p.kind === 'food' ? (p.type === 'bar' ? 'bar' : p.type === 'cafe' ? 'food' : 'eat') : p.kind} size={34} />
         <View style={{ flex: 1, alignItems: 'flex-start' }}>
@@ -41,13 +41,13 @@ export function SpotSheet({ spot: p, from, onClose, onRoute, onShare }: Props) {
       {!!p.about && <Text style={u.text}>{p.about}</Text>}
       {!!p.hours && <View><Text style={u.itemTitle}>שעות פתיחה</Text>{hours(p.hours).map((h, i) => <Text key={i} style={u.text}>{h}</Text>)}<Text style={u.itemDetail}>לפי OpenStreetMap. כדאי לוודא לפני שיוצאים.</Text></View>}
       {from && far != null && far < 50000 && <Text style={u.itemTitle}>{`${far < 950 ? `${Math.round(far / 10) * 10} מ׳` : `${(far / 1000).toFixed(1)} ק״מ`} מכם${far > 20 ? `, לכיוון ${compass(bearing(from, p))}` : ''}, בקו ישר`}</Text>}
-      {onRoute && <Button label="מסלול לשם על מפת הסקי" icon="route" kind="go" onPress={() => onRoute(p)} />}
-      <Button label="פתיחה ב-Google Maps" icon="pin" onPress={() => open(googlePlace(p))} />
-      <View style={u.row}>
-        {!!p.web && <View style={u.half}><Button label="אתר המקום" icon="web" onPress={() => open(p.web!)} /></View>}
-        {!!phone && phone.length > 5 && <View style={u.half}><Button label="התקשרות" icon="phone" onPress={() => open(`tel:${phone}`)} /></View>}
-      </View>
-      <Button label="שליחת המקום לחבר" icon="share" onPress={() => onShare(p)} />
+      {onRoute && <Button label="קחו אותי לשם" kind="go" onPress={() => onRoute(p)} />}
+      <Actions>
+        <Action icon="map" label="פתיחה ב-Google Maps" word="Google Maps" onPress={() => open(googlePlace(p))} />
+        {!!phone && phone.length > 5 && <Action icon="phone" label="התקשרות" onPress={() => open(`tel:${phone}`)} />}
+        {!!p.web && <Action icon="web" label="אתר המקום" word="אתר" onPress={() => open(p.web!)} />}
+        <Action icon="share" label="שליחה לחבר" onPress={() => onShare(p)} />
+      </Actions>
     </Sheet>
   );
 }

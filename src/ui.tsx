@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { done } from './haptics';
 import { Enter, Press } from './motion';
 import { Flake } from './Scene';
 
@@ -54,6 +56,8 @@ export const ICON = {
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 8.2a1.3 1.3 0 1 0 .01 0',
   chat: 'M4 5h16v11H11l-4.5 4v-4H4z',
   link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  lift: 'M3 6l18-3M12 4.5V9M6 9h12v8a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM6 14.5h12',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
 } as const;
 export type IconName = keyof typeof ICON;
@@ -68,22 +72,33 @@ export function Icon({ name, size = 24, color = C.ink, width = 2 }: { name: Icon
 type Kind = 'plain' | 'go' | 'stop';
 /** Common actions look the same everywhere, so their icon follows from what they say. */
 const USUAL: [RegExp, IconName][] = [
-  [/^(סגירה|ביטול|לא עכשיו)$/, 'close'], [/^(מחיקה|הסרה)/, 'trash'], [/^חיפוש/, 'search'], [/^(הורדת|בחירת אתר)/, 'download'], [/^(הצגה במפה|נקודה חדשה)/, 'pin'],
-  [/^(איפה אני|לפי המיקום|עדכון מיקום)/, 'here'], [/^מסלול לשם/, 'route'], [/^גוגל מפות/, 'map'], [/^חיוג/, 'phone'], [/^(עדכון|ניסיון)/, 'refresh'], [/^שליחת/, 'send'],
+  [/^(ביטול|לא עכשיו)$/, 'close'], [/^הבנתי/, 'check'], [/^(מחיקה|הסרה)/, 'trash'], [/^חיפוש/, 'search'], [/^(הורדת|בחירת אתר)/, 'download'], [/^(הצגה במפה|נקודה חדשה)/, 'pin'],
+  [/^(איפה אני|לפי מיקום|עדכון מיקום)/, 'here'], [/^קחו אותי/, 'route'], [/^גוגל מפות/, 'map'], [/^חיוג/, 'phone'], [/^(עדכון|ניסיון)/, 'refresh'], [/^שליחת/, 'send'],
   [/^שיתוף/, 'share'], [/^צילום/, 'photo'], [/^(שמירה|הנקודה כבר|התמונה כבר)/, 'check'], [/^(הוספה|קבוצה נוספת|טיול נוסף|פתיחת)/, 'plus'], [/^הצטרפות/, 'friends'], [/^(יציאה|עזיבת)/, 'exit'],
   [/^הגדרות/, 'settings'], [/^(מצב הרכבלים|כניסה עם)/, 'link'], [/^ניקוי/, 'close'],
 ];
-const EDGE: Record<Kind, string> = { plain: '#B9CDE2', go: '#063B8C', stop: '#8E0F1B' };
 export function Button({ label, onPress, kind = 'plain', disabled, busy, icon, color: back }: { label: string; onPress: () => void; kind?: Kind; disabled?: boolean; busy?: boolean; icon?: IconName; color?: string }) {
   const name = icon ?? USUAL.find(([r]) => r.test(label))?.[1];
   const color = kind === 'plain' ? C.ink : '#fff';
   return (
-    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={[u.button, u[kind], { borderColor: EDGE[kind] }, !!back && { backgroundColor: back, borderColor: '#0005', boxShadow: undefined }]}>
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={[u.button, u[kind], !!back && { backgroundColor: back }]}>
       {busy ? <Flake size={22} color={color} turning /> : !!name && <Icon name={name} size={21} color={color} width={2.3} />}
       <Text style={[u.buttonText, { color }]}>{label}</Text>
     </Press>
   );
 }
+/** A small action: a round icon with a word or two under it. `label` is what is read aloud, `word` what is shown. */
+export function Action({ icon, label, word = label, onPress, disabled, busy, color, back = C.tint }: { icon: IconName; label: string; word?: string; onPress: () => void; disabled?: boolean; busy?: boolean; color?: string; back?: string }) {
+  return (
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!(disabled || busy), busy: !!busy }} disabled={disabled || busy} onPress={onPress} style={u.action}>
+      <View style={[u.actionIcon, { backgroundColor: back }]}>{busy ? <Flake size={24} color={color ?? C.ink} turning /> : <Icon name={icon} size={25} color={color ?? C.ink} width={2.2} />}</View>
+      <Text style={u.actionText}>{word}</Text>
+    </Press>
+  );
+}
+/** Small actions side by side. More than four continue on the next line. */
+export const Actions = ({ children }: { children: ReactNode }) => <View style={u.actions}>{children}</View>;
+
 /** A round button with only an icon. Its label is read aloud. */
 export function IconButton({ name, label, onPress, color = C.ink, back = '#fff', size = 48 }: { name: IconName; label: string; onPress: () => void; color?: string; back?: string; size?: number }) {
   return <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: back }}><Icon name={name} size={size * 0.52} color={color} width={2.3} /></Press>;
@@ -137,20 +152,60 @@ export function Toggle({ label, on, onChange, color = C.blue }: { label: string;
   );
 }
 
-export function Sheet({ open, onClose, children, footer }: { open: boolean; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+/**
+ * A window that rises from the bottom. The X, a tap outside, or a swipe down on its top closes it.
+ * `middle` is for windows with a text field: the keyboard would cover them at the bottom.
+ */
+export function Sheet({ open, onClose, children, footer, middle }: { open: boolean; onClose: () => void; children: ReactNode; footer?: ReactNode; middle?: boolean }) {
   // While the sheet fades out it keeps what it showed.
   const shown = useRef(children);
   if (open) shown.current = children;
+  const insets = useSafeAreaInsets();
+  const drop = useRef(new Animated.Value(0)).current;
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => { if (open) drop.setValue(0); }, [open, drop]);
+  const pan = useMemo(() => PanResponder.create({
+    // The X is a button of its own and keeps its taps.
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_, g) => drop.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => { if (g.dy > 90 || g.vy > 0.8) close.current(); else Animated.spring(drop, { toValue: 0, useNativeDriver: false }).start(); },
+    onPanResponderTerminate: () => Animated.spring(drop, { toValue: 0, useNativeDriver: false }).start(),
+  }), [drop]);
   return (
-    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={u.shade}>
-        <Pressable accessibilityLabel="סגירה" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <Enter from={28} style={u.sheet}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>{shown.current}</ScrollView>
-          {!!footer && <View style={{ paddingTop: 12 }}>{footer}</View>}
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <View style={[u.shade, middle ? u.shadeMiddle : { paddingTop: insets.top + 24 }]}>
+        <Pressable accessibilityLabel="רקע" accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Enter from={60} style={[u.sheet, !middle && u.sheetLow]}>
+          <Animated.View style={[{ flexShrink: 1 }, !middle && { transform: [{ translateY: drop }] }]}>
+            <View style={[u.sheetBody, middle ? { borderRadius: 24 } : { paddingBottom: 18 + insets.bottom }]}>
+              <View {...(middle ? null : pan.panHandlers)} style={[u.sheetTop, web && !middle && ({ touchAction: 'none' } as object)]}>
+                {!middle && <View style={u.gripRow}><View style={u.grip} /></View>}
+                <View style={u.sheetClose}><IconButton name="close" label="סגירה" onPress={onClose} back={C.tint} size={44} /></View>
+              </View>
+              <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14 }}>{shown.current}</ScrollView>
+              {!!footer && <View style={{ paddingTop: 12 }}>{footer}</View>}
+            </View>
+          </Animated.View>
         </Enter>
       </View>
     </Modal>
+  );
+}
+
+let tell: ((text: string) => void) | null = null;
+/** A short sign that something worked. It goes away by itself. */
+export const flash = (text: string) => { done(); tell?.(text); };
+export function Flash() {
+  const [m, setM] = useState<{ text: string; n: number } | null>(null);
+  const insets = useSafeAreaInsets();
+  useEffect(() => { tell = (text) => setM((x) => ({ text, n: (x?.n ?? 0) + 1 })); return () => { tell = null; }; }, []);
+  useEffect(() => { if (!m) return; const id = setTimeout(() => setM(null), 2600); return () => clearTimeout(id); }, [m]);
+  return (
+    <View accessibilityLiveRegion="polite" style={[u.flashAt, { bottom: insets.bottom + 92 }]}>
+      {m && <Enter key={m.n} style={u.flash}><View style={u.flashTick}><Icon name="check" size={18} color="#fff" width={3.2} /></View><Text style={u.flashText}>{m.text}</Text></Enter>}
+    </View>
   );
 }
 
@@ -169,9 +224,10 @@ export function Dialogs() {
       {q?.extra}
       <Text style={u.title}>{q?.title}</Text>
       {!!q?.body && <Text style={u.text}>{q.body}</Text>}
-      {[...(q?.choices ?? []), { label: 'סגירה' } as Choice].map((c) => (
+      {(q?.choices.length ? q.choices : [{ label: 'הבנתי', kind: 'go' } as Choice]).map((c) => (
         <Button key={c.label} label={c.label} kind={c.kind} onPress={() => { close(); c.onPress?.(); }} />
       ))}
+      {!!q?.choices.length && <Button label={q.choices.some((c) => c.kind === 'stop') ? 'ביטול' : 'לא עכשיו'} onPress={close} />}
     </Sheet>
   );
 }
@@ -179,8 +235,12 @@ export function Dialogs() {
 // Browsers start a text without Hebrew letters, such as a date, on the left.
 const start = web ? { textAlign: 'right' as const } : null;
 export const u = StyleSheet.create({
-  button: { minHeight: 54, flexDirection: 'row', gap: 8, borderRadius: 16, borderBottomWidth: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7 },
-  plain: { backgroundColor: C.tint }, go: { backgroundColor: C.blue, boxShadow: '0 3px 10px #0A56C44D' }, stop: { backgroundColor: C.red, boxShadow: '0 3px 10px #C81B2A40' },
+  button: { minHeight: 56, flexDirection: 'row', gap: 9, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 },
+  plain: { backgroundColor: C.tint }, go: { backgroundColor: C.blue }, stop: { backgroundColor: C.red },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', rowGap: 10 },
+  action: { width: 78, minHeight: 80, alignItems: 'center', gap: 6 },
+  actionIcon: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+  actionText: { fontSize: 14, lineHeight: 18, fontWeight: '600', color: C.ink, textAlign: 'center' },
   buttonText: { fontSize: 17, fontWeight: '700', color: C.ink, textAlign: 'center', flexShrink: 1 },
   item: { minHeight: 52, justifyContent: 'center', alignItems: 'flex-start', borderBottomWidth: 1, borderColor: C.line, paddingVertical: 8 },
   itemTitle: { fontSize: 17, fontWeight: '700', color: C.ink },
@@ -188,8 +248,16 @@ export const u = StyleSheet.create({
   toggle: { minWidth: 64, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
   track: { width: 58, height: 34, borderRadius: 17, padding: 3 },
   knob: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#fff' },
-  shade: { flex: 1, backgroundColor: '#0009', justifyContent: 'center', padding: 16 },
-  sheet: { backgroundColor: '#fff', borderRadius: 24, padding: 18, maxHeight: '88%', width: '100%', maxWidth: 480, alignSelf: 'center' },
+  shade: { flex: 1, backgroundColor: '#0009', justifyContent: 'flex-end' }, shadeMiddle: { justifyContent: 'center', padding: 16 },
+  sheet: { maxHeight: '88%', width: '100%', maxWidth: 480, alignSelf: 'center' }, sheetLow: { maxHeight: '100%', maxWidth: 560 },
+  sheetBody: { flexShrink: 1, backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingBottom: 18 },
+  sheetTop: { height: 56 }, gripRow: { position: 'absolute', left: 0, right: 0, top: 9, alignItems: 'center' }, grip: { width: 44, height: 5, borderRadius: 3, backgroundColor: '#B4C3D4' },
+  // The X is on the left, where a Hebrew line ends.
+  sheetClose: { alignSelf: 'flex-end', paddingTop: 10 },
+  flashAt: { position: 'absolute', left: 16, right: 16, alignItems: 'center', pointerEvents: 'none' },
+  flash: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.ink, borderRadius: 28, paddingVertical: 10, paddingHorizontal: 16 },
+  flashTick: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#1F7A37', alignItems: 'center', justifyContent: 'center' },
+  flashText: { color: '#fff', fontSize: 16, fontWeight: '700', flexShrink: 1 },
   title: { fontSize: 21, fontWeight: '700', color: C.ink, ...start },
   h2: { fontSize: 19, fontWeight: '700', color: C.ink, ...start },
   error: { backgroundColor: '#FFE3E5', color: '#8A0F1B', padding: 12, borderRadius: 10, fontSize: 16, lineHeight: 23 },

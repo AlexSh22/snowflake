@@ -54,7 +54,7 @@ export function Replay() {
     <Modal visible animationType="slide" onRequestClose={close}>
       <SafeAreaView style={s.page}>
         <View style={s.head}>
-          <Text style={u.title}>{`היום מחדש, ${when(real[0]?.t ?? Date.now()).split(',')[0]}`}</Text>
+          <Text style={u.title}>{`שידור חוזר, ${when(real[0]?.t ?? Date.now()).split(',')[0]}`}</Text>
           <IconButton name="close" label="סגירת ההדמיה" onPress={close} back={C.tint} />
         </View>
         {!now ? <Text style={[u.text, { padding: 16 }]}>אין בהקלטה הזאת מספיק נקודות עם גובה.</Text> : (

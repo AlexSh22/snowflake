@@ -173,7 +173,7 @@ const fits = async (where) => {
     const w = document.documentElement.clientWidth;
     if (document.documentElement.scrollWidth > w) return [`page is ${document.documentElement.scrollWidth} wide`];
     // Content inside a sideways scroller or a drawing may be wider on purpose.
-    const inner = (e) => { for (let p = e; p; p = p.parentElement) if (p.tagName === 'svg' || p.getAttribute('aria-hidden') === 'true' || /auto|scroll/.test(getComputedStyle(p).overflowX)) return true; return false; };
+    const inner = (e) => { for (let p = e; p; p = p.parentElement) if (p.tagName === 'svg' || p.closest('[data-testid=mountains]') || p.getAttribute('aria-hidden') === 'true' || /auto|scroll/.test(getComputedStyle(p).overflowX)) return true; return false; };
     return [...document.querySelectorAll('#root *')].filter((e) => {
       const r = e.getBoundingClientRect();
       return r.width && r.height && (r.right > w + 1 || r.left < -1) && !inner(e);
@@ -279,8 +279,33 @@ try {
     await shot('4-point');
     await button('שמירה').click();
     const [pin] = await until('the point is saved', async () => { const p = (await saved())?.pins; return p?.length && p; });
+    await until('it says that it worked', async () => (await text()).includes('הנקודה על המפה'));
+    await shot('4-done');
     assert.equal(pin.note, 'ליד הרכבל');
     assert.ok(Math.abs(pin.lat - base.lat) < 0.03 && Math.abs(pin.lng - base.lng) < 0.03, `point at ${pin.lat}, ${pin.lng}`);
+  });
+  await step('a window closes with a swipe, and a point leads to a route', async () => {
+    await page.waitForTimeout(700);
+    const flag = page.getByRole('button', { name: /^נקודת מפגש/ });
+    await flag.click();
+    await page.waitForTimeout(500);
+    const x = await button('סגירה').boundingBox();
+    await page.mouse.move(195, x.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(195, x.y + 90, { steps: 5 });
+    await page.mouse.move(195, x.y + 190, { steps: 5 });
+    await page.mouse.up();
+    await until('the swipe closes it', async () => !(await button('קחו אותי לשם').count()));
+    await flag.click();
+    await page.waitForTimeout(500);
+    await shot('4-window');
+    await button('קחו אותי לשם').click();
+    await button('ניקוי מסלול').waitFor();
+    await page.waitForTimeout(900);
+    await shot('4-route');
+    await fits('the route');
+    await button('ניקוי מסלול').click();
+    await button('נקודה חדשה').waitFor();
   });
   await step('the map and the point survive a reload', async () => {
     const before = asked.length;
@@ -315,7 +340,7 @@ try {
     await page.getByLabel(/^גרף גובה, מ-\d+ עד \d+ מטר$/).waitFor();
   });
   await step('the day plays again on the map', async () => {
-    await button('היום מחדש').click();
+    await button('שידור חוזר').click();
     await button('השהיה').waitFor();
     const height = async () => Number((await page.getByTestId('replay-height').innerText()).match(/\d+/)[0]);
     const first = await height();
@@ -338,7 +363,7 @@ try {
   });
   await step('take a photo with its location', async () => {
     await tab('תמונות');
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button('צילום עם מיקום').click()]);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button('צילום').click()]);
     await chooser.setFiles(join(root, 'assets/icon.png'));
     const photo = await until('the photo has a location', async () => (await saved())?.photos.find((p) => p.lat != null));
     assert.ok(Math.abs(photo.lat - base.lat) < 0.01);
@@ -401,7 +426,7 @@ try {
     ];
     await tab('תמונות');
     const before = (await saved()).photos.length;
-    const choose = async () => { const [c] = await Promise.all([page.waitForEvent('filechooser'), button('הוספה מהגלריה').click()]); await c.setFiles(list); };
+    const choose = async () => { const [c] = await Promise.all([page.waitForEvent('filechooser'), button('מהגלריה').click()]); await c.setFiles(list); };
     await choose();
     await until('the result is explained', async () => (await text()).includes('נוספו 3 תמונות'), 20000);
     await shot('8-gallery');
@@ -439,7 +464,7 @@ try {
     await page.waitForTimeout(600); // The previous dialog fades out.
     assert.equal(await button('סימון המקום במפה').count(), 0, 'not after it was shared');
     await button('סגירה').click();
-    const [c] = await Promise.all([page.waitForEvent('filechooser'), button('הוספה מהגלריה').click()]);
+    const [c] = await Promise.all([page.waitForEvent('filechooser'), button('מהגלריה').click()]);
     const png = await page.evaluate(() => { const k = document.createElement('canvas'); k.width = 50; k.height = 40; return k.toDataURL('image/png').split(',')[1]; });
     await c.setFiles([{ name: 'IMG_20261218_080000.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }]);
     await until('it is added', async () => (await text()).includes('נוספה תמונה אחת'));

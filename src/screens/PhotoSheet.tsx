@@ -5,7 +5,7 @@ import * as files from '../files';
 import { nearest } from '../osm';
 import * as store from '../store';
 import type { SkiMap } from '../types';
-import { ask, Button, C, Sheet, u, when } from '../ui';
+import { Action, Actions, ask, Button, C, flash, Sheet, u, when } from '../ui';
 import { failed, googleMaps, useApp } from './app';
 import { useFriends } from './trip-cloud';
 
@@ -58,13 +58,14 @@ export function PhotoSheet() {
         store.deletePhoto(local.id);
         try { files.dropPhoto(local.uri); } catch {}
         app.refresh();
+        flash('התמונה נמחקה');
       },
     }]);
   };
   const toGroup = async () => {
     const group = friends.group!;
     close();
-    if (await friends.upload(group, [local!.id])) ask('התמונה בדרך לאלבום', `חברי הקבוצה ${group.name} יראו אותה בעוד רגע.`);
+    if (await friends.upload(group, [local!.id])) flash('התמונה בדרך לאלבום');
   };
 
   return (
@@ -74,19 +75,14 @@ export function PhotoSheet() {
         <Text style={u.title}>{when(p.t)}</Text>
         <Text style={u.text}>{shared ? `${shared.by}. ${place}` : place}</Text>
       </View>
-      {at && (
-        <View style={u.row}>
-          <View style={u.half}><Button label="הצגה במפה" kind="go" onPress={() => { close(); app.showOnMap([at]); }} /></View>
-          <View style={u.half}><Button label="גוגל מפות" onPress={() => void Linking.openURL(googleMaps(at))} /></View>
-        </View>
-      )}
-      {local && !at && !already && <Button label="סימון המקום במפה" icon="pin" onPress={() => { close(); app.setLocating(local); app.setTab('map'); }} />}
-      <Button label="שיתוף" onPress={share} disabled={busy} />
-      {local && friends.group && <Button label={already ? 'התמונה כבר בקבוצה' : `שיתוף עם הקבוצה ${friends.group.name}`} onPress={toGroup} disabled={busy || already} />}
-      <View style={u.row}>
-        {(local || shared!.mine) && <View style={u.half}><Button label={local ? 'מחיקה' : 'הסרה מהקבוצה'} kind="stop" onPress={remove} disabled={busy} /></View>}
-        <View style={u.half}><Button label="סגירה" onPress={close} /></View>
-      </View>
+      {local && !at && !already ? <Button label="סימון המקום במפה" icon="pin" kind="go" onPress={() => { close(); app.setLocating(local); app.setTab('map'); }} /> : <Button label="שיתוף" kind="go" onPress={share} disabled={busy} />}
+      <Actions>
+        {local && !at && !already && <Action icon="share" label="שיתוף" onPress={share} disabled={busy} />}
+        {at && <Action icon="pin" label="הצגה במפה" word="במפה" onPress={() => { close(); app.showOnMap([at]); }} />}
+        {at && <Action icon="map" label="פתיחה ב-Google Maps" word="Google Maps" onPress={() => void Linking.openURL(googleMaps(at))} />}
+        {local && friends.group && <Action icon={already ? 'check' : 'friends'} label={already ? 'התמונה כבר באלבום' : `שיתוף עם הקבוצה ${friends.group.name}`} word={already ? 'באלבום' : 'לאלבום'} onPress={() => void toGroup()} disabled={busy || already} />}
+        {(local || shared!.mine) && <Action icon="trash" label={local ? 'מחיקה' : 'הסרה מהקבוצה'} word={local ? 'מחיקה' : 'הסרה'} color={C.red} back="#FBE3E5" onPress={remove} disabled={busy} />}
+      </Actions>
     </Sheet>
   );
 }
