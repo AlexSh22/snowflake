@@ -5,6 +5,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { profile, sample } from '../chart';
 import { pickPhotos, type DayPhoto } from '../day';
 import { tick } from '../haptics';
+import { say } from '../phrases';
 import { Enter, useLoop, useMotion, useSweep } from '../motion';
 import { Flake } from '../Scene';
 import { Snow } from '../Snow';
@@ -33,7 +34,7 @@ export function Story() {
     for (const p of pickPhotos(day.photos, 4)) list.push({ id: p.key, body: <Photo p={p} place={placeText(map, p)} alone={!shared} /> });
     if (day.runs > 0) list.push({ id: 'best', body: <Best day={day} /> });
     if (day.awards.length) list.push({ id: 'awards', body: <Awards day={day} color={(n) => shared?.members.find((m) => m.name === n)?.color ?? 7} /> });
-    list.push({ id: 'end', still: true, body: <End onWall={() => { setStory(null); setStudio(day.day); }} onAgain={() => setAt(0)} /> });
+    list.push({ id: 'end', still: true, body: <End day={day.day} onWall={() => { setStory(null); setStudio(day.day); }} onAgain={() => setAt(0)} /> });
     return list;
   }, [day, map, shared, setStory, setStudio]);
   useEffect(() => { setAt(0); setHeld(false); }, [story]);
@@ -93,6 +94,7 @@ function Cover({ day }: { day: DayData }) {
       <Enter from={30}><Text style={s.huge}>{day.headline}</Text></Enter>
       <Enter from={60}><Text style={s.big}>{day.place}</Text></Enter>
       {!!day.weather && <Text style={s.line}>{day.weather}</Text>}
+      {!!day.towers && <Enter from={90}><Text style={[s.line, { textAlign: 'center' }]}>{day.towers}</Text></Enter>}
     </Blue>
   );
 }
@@ -136,7 +138,7 @@ function Photo({ p, place, alone }: { p: DayPhoto; place: string; alone: boolean
     <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0D1C30', overflow: 'hidden' }]}>
       <Animated.View style={[s.fill, { transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }] }]}>{image}</Animated.View>
       <View style={s.caption}>
-        <Enter><Text style={s.where}>{place === 'בלי מיקום' || place === 'עם מיקום' ? 'רגע מהיום' : place}</Text></Enter>
+        <Enter><Text style={s.where}>{place === 'בלי מיקום' || place === 'עם מיקום' ? say('moment', p.key + p.t) : place}</Text></Enter>
         <Text style={s.by}>{[!alone && p.by, `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`].filter(Boolean).join(', ')}</Text>
       </View>
     </View>
@@ -153,7 +155,7 @@ function Best({ day }: { day: DayData }) {
   ].filter(Boolean) as [string, string][];
   return (
     <Blue>
-      <Text style={s.huge}>הרגעים הגדולים</Text>
+      <Text style={s.huge}>{say('best', day.day)}</Text>
       <View style={{ gap: 18, alignSelf: 'stretch' }}>{rows.map(([a, b], i) => <Enter key={a} from={30 + i * 26}><Text style={s.small}>{a}</Text><Text style={s.big}>{b}</Text></Enter>)}</View>
     </Blue>
   );
@@ -162,7 +164,7 @@ function Best({ day }: { day: DayData }) {
 function Awards({ day, color }: { day: DayData; color: (name: string) => number }) {
   return (
     <Blue color="#7A1B57">
-      <Text style={s.huge}>הפרסים של היום</Text>
+      <Text style={s.huge}>{say('awards', day.day)}</Text>
       <View style={{ gap: 12, alignSelf: 'stretch' }}>
         {day.awards.map((a, i) => (
           <Enter key={a.title} from={24 + i * 26} style={s.award}>
@@ -175,10 +177,10 @@ function Awards({ day, color }: { day: DayData; color: (name: string) => number 
   );
 }
 
-const End = ({ onWall, onAgain }: { onWall: () => void; onAgain: () => void }) => (
+const End = ({ day, onWall, onAgain }: { day: string; onWall: () => void; onAgain: () => void }) => (
   <Blue>
     <Flake size={96} color="#fff" turning />
-    <Text style={s.huge}>נתראה מחר על ההר</Text>
+    <Text style={s.huge}>{say('end', day)}</Text>
     <View style={{ alignSelf: 'stretch', gap: 12 }}><Button label="הטפט של היום" icon="image" kind="go" color="#063B8C" onPress={onWall} /><Button label="לראות שוב" icon="play" onPress={onAgain} /></View>
   </Blue>
 );

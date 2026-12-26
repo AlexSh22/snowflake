@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { legs } from '../src/analyse.ts';
-import { awards, headline, highlights, longestBreak, pickPhotos } from '../src/day.ts';
+import { awards, highlights, longestBreak, pickPhotos } from '../src/day.ts';
+import { compare, LONGEST, phrase, phrases } from '../src/phrases.ts';
 import { SIZE, tiles, wallpaper, type Wall } from '../src/wallpaper.ts';
 import type { Point } from '../src/types.ts';
 
@@ -41,10 +42,25 @@ test('awards need someone to compare with, and never mention speed', () => {
   assert.ok(list[1].what.includes('08:50'));
   assert.ok(!/מהיר/.test(JSON.stringify(list)));
   assert.deepEqual(awards(two.slice(0, 1), [{ by: 'אלכס' }]), []);
-  assert.deepEqual(awards([{ by: 'a', runs: 1, down: 5, km: 1 }, { by: 'b', runs: 1, down: 4, km: 1 }], []).map((a) => a.title), ['הכי הרבה גובה']);
+  assert.deepEqual(awards([{ by: 'a', runs: 1, down: 5, km: 1 }, { by: 'b', runs: 1, down: 4, km: 1 }], []).map((a) => a.title), ['גביע כוח המשיכה']);
 });
-test('a headline for every kind of day', () => {
-  for (const d of [{ runs: 0, down: 0, km: 0, photos: 0 }, { runs: 0, down: 0, km: 0, photos: 4 }, { runs: 2, down: 700, km: 4, photos: 1 }, { runs: 20, down: 9000, km: 40, photos: 9, snow: 20 }]) assert.ok(headline(d).length > 5);
+test('phrases fit the day, fit the picture, and stay the same', () => {
+  const plain = { runs: 8, down: 2000, km: 12, photos: 5 };
+  const days = [plain, { ...plain, runs: 0 }, { ...plain, runs: 0, photos: 0 }, { ...plain, runs: 20, down: 9000, snow: 20, cold: -15, top: 3200, rest: 80, firstLift: 530, friends: 3, favourite: { name: 'Soliko 1', times: 4 } }, { ...plain, days: 4 }];
+  for (const d of days) {
+    const list = phrases(d);
+    assert.ok(list.length >= 2 && list.every((x) => x.length > 5 && [...x].length <= LONGEST), JSON.stringify(list));
+    assert.equal(new Set(list).size, list.length);
+    assert.equal(phrase(d, '2026-12-23'), phrase(d, '2026-12-23'));
+  }
+  assert.ok(!phrases(plain).some((x) => x.includes('שלג טרי')) && phrases(days[3]).some((x) => x.includes('Soliko 1')));
+  assert.ok(new Set(Array.from({ length: 10 }, (_, i) => phrase(plain, `2026-12-${i + 10}`))).size > 2);
+  assert.ok(!phrases({ ...plain, favourite: { name: 'x'.repeat(40), times: 9 } }).some((x) => x.includes('xxx')));
+});
+test('towers', () => {
+  assert.equal(compare(300), null);
+  assert.equal(compare(700), 'ירדתם פעמיים את הגובה של מגדל אייפל');
+  assert.equal(compare(4200), 'ירדתם 5 פעמים את הגובה של בורג׳ ח׳ליפה');
 });
 
 test('collage boxes fill the space without touching', () => {

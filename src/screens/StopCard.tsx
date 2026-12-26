@@ -1,4 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { say } from '../phrases';
 import { C, u } from '../ui';
 import { useApp, type Goal } from './app';
 
@@ -23,7 +24,7 @@ export function StopCard() {
   return (
     <View style={s.card}>
       <View style={s.head}>
-        <Text style={u.h2}>עצרתם להפסקה?</Text>
+        <Text style={u.h2}>{say('stop', String(Math.floor(Date.now() / 3600000)))}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="סגירת ההצעות" onPress={() => setStop(null)} style={s.close}><Text style={s.closeText}>סגירה</Text></Pressable>
       </View>
       {row('בקתות ומסעדות', stop.huts.map((h) => ({ name: hut(h.name), minutes: h.minutes, goal: { to: { lat: h.lat, lng: h.lng }, label: hut(h.name) } })))}

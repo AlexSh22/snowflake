@@ -63,26 +63,14 @@ export function awards(friends: Friend[], photos: { by?: string }[]): Award[] {
     return l.reduce((a, b) => (sign * value(b)! > sign * value(a)! ? b : a));
   };
   const down = best(friends, (f) => f.down);
-  if (down && down.down > 0) out.push({ title: 'הכי הרבה גובה', who: down.by, what: `${Math.round(down.down)} מטר ירידה` });
+  if (down && down.down > 0) out.push({ title: 'גביע כוח המשיכה', who: down.by, what: `${Math.round(down.down)} מטר ירידה` });
   const early = best(friends, (f) => f.firstLift, -1);
-  if (early) out.push({ title: 'ראשונים ברכבל', who: early.by, what: `כבר ב-${clock(early.firstLift!)}` });
+  if (early) out.push({ title: 'פרס השעון המעורר', who: early.by, what: `על הרכבל כבר ב-${clock(early.firstLift!)}` });
   const count = new Map<string, number>();
   for (const p of photos) if (p.by) count.set(p.by, (count.get(p.by) ?? 0) + 1);
   const snap = best([...count], ([, n]) => n);
-  if (snap) out.push({ title: 'צילומי היום', who: snap[0], what: `${snap[1]} תמונות באלבום` });
+  if (snap) out.push({ title: 'פרס הפפראצי', who: snap[0], what: `${snap[1]} תמונות באלבום` });
   const lunch = best(friends, (f) => f.rest);
-  if (lunch && lunch.rest! > 0) out.push({ title: 'ההפסקה הארוכה', who: lunch.by, what: `${lunch.rest} דקות של מנוחה` });
+  if (lunch && lunch.rest! > 0) out.push({ title: 'פרס השוקו החם', who: lunch.by, what: `${lunch.rest} דקות של מנוחה` });
   return out;
-}
-
-/** One line about the day, chosen by what stood out. Works offline. */
-export function headline(d: { runs: number; down: number; km: number; snow?: number | null; photos: number }): string {
-  if (!d.runs && !d.photos) return 'יום רגוע על ההר';
-  if (!d.runs) return d.photos === 1 ? 'רגע אחד ששווה לזכור' : 'היום בתמונות';
-  if ((d.snow ?? 0) >= 10) return 'יום של שלג טרי';
-  if (d.down >= 5000) return 'יום ענק על ההר';
-  if (d.runs >= 15) return 'לא ירדתם מהמגלשיים';
-  if (d.down >= 2500) return 'יום סקי מלא';
-  if (d.runs <= 3) return 'קצת גלישה, הרבה הר';
-  return 'יום יפה על השלג';
 }

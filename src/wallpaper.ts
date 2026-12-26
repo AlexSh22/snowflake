@@ -53,6 +53,8 @@ function numbers(w: Wall, y: number) {
   return list.map(([v, l], i) => { const x = 1020 - step * (i + 0.5); return text(x, y, list.length > 3 ? 78 : 92, v) + text(x, y + 50, 34, l, LIGHT); }).join('');
 }
 const graph = (w: Wall, y: number, h: number) => {
+  const n = w.points.length;
+  if (n && w.points[n - 1].t - w.points[0].t > 20 * 3600000) return '';
   const p = profile(sample(w.points, 220), w.legs, 920, h, 8);
   return p ? `<g transform="translate(80 ${y})"><path d="${p.area}" fill="#fff" fill-opacity="0.16"/>${p.parts.map((x) => `<path d="${x.d}" fill="none" stroke="${x.kind === 'run' ? '#FFC933' : '#BFD9FF'}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}</g>` : '';
 };
@@ -76,7 +78,7 @@ ${title(end - 470)}${text(540, end - 340, 46, short(w.headline, 34), 'fill="#FFD
   } else if (kind === 'collage') {
     const box = { x: 40, y: top + 170, w: 1000, h: end - 330 - (top + 170) };
     body = `<rect width="${width}" height="${height}" fill="#0A56C4"/>${snow(width, height)}${mountains(width, height)}
-${title(top)}${tiles(w.photos.length, box).map((b, i) => `<rect x="${b.x - 7}" y="${b.y - 7}" width="${b.w + 14}" height="${b.h + 14}" rx="34" fill="#fff"/>${picture(w.photos[i], b, 28)}`).join('')}
+${title(top)}${text(540, top + 128, 46, short(w.headline, 34), 'fill="#FFDD7A" font-weight="700"')}${tiles(w.photos.length, box).map((b, i) => `<rect x="${b.x - 7}" y="${b.y - 7}" width="${b.w + 14}" height="${b.h + 14}" rx="34" fill="#fff"/>${picture(w.photos[i], b, 28)}`).join('')}
 <rect x="40" y="${end - 280}" width="1000" height="200" rx="34" fill="#063B8C" fill-opacity="0.92"/>${numbers(w, end - 170)}${mark(end)}`;
   } else {
     const box = { x: 140, y: top + 200, w: 800, h: end - 660 - (top + 200) };

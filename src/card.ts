@@ -25,7 +25,8 @@ export function trackPath(points: Point[], x: number, y: number, w: number, h: n
   const k = Math.cos((p[0].lat * Math.PI) / 180), xs = p.map((q) => q.lng * k), ys = p.map((q) => -q.lat);
   const x0 = Math.min(...xs), y0 = Math.min(...ys), dx = Math.max(...xs) - x0, dy = Math.max(...ys) - y0;
   const s = Math.min(w / Math.max(dx, 1e-4), h / Math.max(dy, 1e-4));
-  const d = p.map((_, i) => `${i ? 'L' : 'M'}${(x + (w - dx * s) / 2 + (xs[i] - x0) * s).toFixed(1)} ${(y + (h - dy * s) / 2 + (ys[i] - y0) * s).toFixed(1)}`).join('');
+  // A night between two days is not a line across the mountain.
+  const d = p.map((q, i) => `${i && q.t - p[i - 1].t < 4 * 3600000 ? 'L' : 'M'}${(x + (w - dx * s) / 2 + (xs[i] - x0) * s).toFixed(1)} ${(y + (h - dy * s) / 2 + (ys[i] - y0) * s).toFixed(1)}`).join('');
   return `<path d="${d}" fill="none" stroke="#063B8C" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#FFC933" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>`;
 }
 

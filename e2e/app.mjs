@@ -463,8 +463,8 @@ try {
       await button('הבא').click();
     }
     const all = seen.join('\n');
-    assert.ok(all.includes('גודאורי') && all.includes('מטר ירידה') && all.includes('°') && all.includes('הפרסים של היום') && all.includes('דנה'), all.slice(0, 600));
-    assert.ok(all.includes('כבר ב-08:50'), 'the first lift award');
+    assert.ok(all.includes('גודאורי') && all.includes('מטר ירידה') && all.includes('°') && all.includes('פרס השעון המעורר') && all.includes('דנה'), all.slice(0, 600));
+    assert.ok(all.includes('על הרכבל כבר ב-08:50'), 'the first lift award');
     await page.waitForTimeout(700);
     await shot('10-story-end');
     await button('לראות שוב').click();
@@ -490,6 +490,19 @@ try {
     await page.waitForTimeout(500);
     await shot('11-wall-collage');
     await fits('the wallpaper window');
+    const tray = () => page.getByRole('checkbox').count();
+    await button(/^מהיום \(/).click();
+    const few = await tray();
+    await button(/^כל התמונות \(/).click();
+    assert.ok((await tray()) >= few + 2, `photos of other days can be used: ${few}, ${await tray()}`);
+    await card(2400);
+    await page.waitForTimeout(500);
+    await shot('11-wall-all');
+    const words = page.getByRole('textbox', { name: 'המשפט על התמונה' }), first = await words.inputValue();
+    await button('משפט אחר').click();
+    assert.ok((await words.inputValue()) && (await words.inputValue()) !== first, 'another phrase');
+    await words.scrollIntoViewIfNeeded();
+    await shot('11-wall-words');
     const [file] = await Promise.all([page.waitForEvent('download'), button('הורדה').click()]);
     const jpg = readFileSync(await file.path());
     writeFileSync(join(out, '11-saved-collage.jpg'), jpg);
